@@ -1,0 +1,363 @@
+"""Tray uygulamasi: pywebview (cercevesiz, seffaf) + pystray + arka plan toplayicilar."""
+from __future__ import annotations
+
+import json
+import logging
+import logging.handlers
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+from . import events, position as pos, winutil
+from .placement import Placement
+from .config import APP_DIR, LOG_PATH, Config
+
+log = logging.getLogger("agent_radar")
+TITLE = "Agent Radar"
+POLL_SECONDS = 5
+
+
+def setup_logging():
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+    h = logging.handlers.RotatingFileHandler(LOG_PATH, maxBytes=512_000, backupCount=2, encoding="utf-8")
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(threadName)s %(message)s"))
+    log.setLevel(logging.INFO)
+    log.addHandler(h)
+
+    class _W:
+        def write(self, s):
+            if s.strip():
+                log.info("stdio: %s", s.strip())
+        def flush(self):
+            pass
+    if sys.stdout is None:
+        sys.stdout = _W()
+    if sys.stderr is None:
+        sys.stderr = _W()
+    sys.excepthook = lambda t, v, tb: log.error("uncaught", exc_info=(t, v, tb))
+    threading.excepthook = lambda a: log.error("thread %s crashed", a.thread.name if a.thread else "?",
+                                              exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
+
+
+class Api:
+    """JS'nin cagirdigi koprü. Disariya yalnizca acik metodlar acilir; durum '_app' icinde."""
+
+    def __init__(self, app):
+        self._app = app
+
+    def ready(self):            self._app.on_js_ready()
+    def shape(self, s, w, h, radius): self._app.set_shape(s, w, h, radius)
+    def wake(self):             self._app.wake()
+    def rest(self):             self._app.rest()
+    def state(self, s):         self._app.on_state(s)
+    def focus(self):            self._app.focus()
+    def pin(self, v):           self._app.pinned = bool(v)
+    def drag_begin(self):       return self._app.drag_begin()
+    def drag_end(self):         return self._app.drag_end()
+    def open(self, task_id):    self._app.open_task(task_id)
+    def set_lang(self, lang):   self._app.set_lang(lang)
+    def log(self, msg):         log.warning("js: %s", msg)
+
+
+class App(Placement):
+    def __init__(self, demo=False):
+        self.demo = demo
+        self.cfg = Config()
+        self.window = None
+        self.hwnd = 0
+        self.icon = None
+        self.stop = threading.Event()
+        self.ready = threading.Event()
+        self.lock = threading.RLock()
+        self.init_placement()
+        self.hidden = True
+        self.js_state = "hidden"
+        self.pinned = False
+        self.seen_fg = False
+        self.panel_opened = 0.0
+        self.last_focus_close = 0.0
+        self.snapshot = None
+        self.paths = {}
+        self.quotas = None
+        self.prev_tasks = None
+
+    def on_state(self, state):
+        self.js_state = state
+        if state == 'panel':
+            self.panel_opened = time.time()
+            self.seen_fg = False
+            winutil.activate(self.hwnd)
+
+    def focus(self):
+        winutil.activate(self.hwnd)
+
+    def open_task(self, task_id):
+        p = self.paths.get(task_id)
+        if p and Path(p).exists():
+            try:
+                os.startfile(p)
+            except OSError as e:
+                log.warning("open failed %s: %s", p, e)
+
+    def set_lang(self, lang):
+        self.cfg.set("lang", "en" if lang == "en" else "tr")
+        self.refresh_tray(menu=True)
+
+    # ---------- JS cagrilari ----------
+    def js(self, code):
+        if not (self.window and self.ready.is_set()):
+            return None
+        try:
+            return self.window.evaluate_js(code)
+        except Exception as e:
+            log.warning("evaluate_js failed: %s", e)
+
+    def push_config(self):
+        max_w, max_h = self.limits()
+        c = {"island_visible": bool(self.cfg.get("island_visible")), "lang": self.cfg.get("lang"),
+             "maxW": max_w, "maxH": max_h, "draggable": self.can_drag()}
+        self.js(f"AR.config({json.dumps(c)})")
+
+    def on_js_ready(self):
+        log.info("JS hazir")
+        if not self.native_ready.wait(10):
+            log.error("Radar native window not ready")
+            return
+        self.ready.set()
+        self.push_config()
+        self.push_update()
+        self.js("AR.start()")
+
+    # ---------- tray eylemleri ----------
+    def tray_toggle(self):
+        if time.time() - self.last_focus_close < 0.45:   # tray tiklamasi paneli odak kaybiyla zaten kapatti
+            return
+        if self.hidden:
+            self.wake()
+        self.js("AR.toggle()")
+
+    def toggle_island(self):
+        self.cfg.toggle("island_visible")
+        self.push_config()
+        self.refresh_tray(menu=True)
+
+    def toggle_mute(self):
+        self.cfg.toggle("muted")
+        self.refresh_tray(menu=True)
+
+    def toggle_privacy(self):
+        self.cfg.toggle("privacy")
+        self.push_update(force=True)
+        self.refresh_tray(menu=True)
+
+    def toggle_autostart(self):
+        on = not winutil.autostart_enabled()
+        exe = sys.executable
+        if exe.lower().endswith("python.exe"):
+            exe = exe[:-10] + "pythonw.exe"
+        launcher = Path(__file__).resolve().parent.parent / "run_radar.pyw"
+        try:
+            winutil.set_autostart(on, f'"{exe}" "{launcher}"')
+        except OSError as e:
+            log.error("autostart: %s", e)
+        self.refresh_tray(menu=True)
+
+    def quit(self):
+        log.info("cikis istendi")
+        self.stop.set()
+        try:
+            if self.icon:
+                self.icon.stop()
+        except Exception:
+            pass
+        try:
+            if self.window:
+                self.window.destroy()
+        except Exception:
+            pass
+
+    def set_position(self, *, mode=None, monitor=None, toggle_lock=False):
+        with self.lock:
+            if mode in pos.MODES:
+                self.cfg.set('position_mode', mode)
+            if monitor is not None:
+                self.cfg.set('monitor', monitor)
+            if toggle_lock:
+                self.cfg.toggle('position_locked')
+            self.drag_origin = None
+            self.refresh_displays()
+            self.update_anchor(snap=monitor is not None)
+            self.motion.set()
+        log.info('konum: %s ekran=%s kilit=%s', self.mode(), self.monitor.id, self.cfg.get('position_locked'))
+        self.push_config()
+        self.refresh_tray(menu=True)
+
+    def build_tray(self):
+        import pystray
+        from .tray import STR, make_icon
+        S = lambda k: STR.get(self.cfg.get("lang"), STR["tr"])[k]
+        def mode_item(mode):
+            return pystray.MenuItem(lambda _: S(mode), lambda icon, item: self.set_position(mode=mode),
+                                    checked=lambda _: self.mode() == mode, radio=True)
+
+        def display_item(index, m):
+            l, t, r, b = m.rect
+            return pystray.MenuItem(lambda _: f'{index} · {r-l}×{b-t}' + (f' ({S("primary")})' if m.primary else ''),
+                                    lambda icon, item: self.set_position(monitor=m.id),
+                                    checked=lambda _: self.monitor.id == m.id, radio=True)
+
+        position_menu = pystray.Menu(
+            *(mode_item(mode) for mode in pos.MODES), pystray.Menu.SEPARATOR,
+            pystray.MenuItem(lambda _: S('lock'), lambda icon, item: self.set_position(toggle_lock=True),
+                             checked=lambda _: bool(self.cfg.get('position_locked')),
+                             enabled=lambda _: self.mode() == 'manual'))
+        display_menu = pystray.Menu(lambda: [display_item(i, m) for i, m in enumerate(self.displays, 1)])
+        menu = pystray.Menu(
+            pystray.MenuItem(lambda i: S("open"), lambda i, it: self.tray_toggle(), default=True, visible=False),
+            pystray.MenuItem(lambda i: S("island_hide") if self.cfg.get("island_visible") else S("island_show"),
+                             lambda i, it: self.toggle_island()),
+            pystray.MenuItem(lambda i: S("mute"), lambda i, it: self.toggle_mute(),
+                             checked=lambda it: bool(self.cfg.get("muted"))),
+            pystray.MenuItem(lambda i: S("privacy"), lambda i, it: self.toggle_privacy(),
+                             checked=lambda it: bool(self.cfg.get("privacy"))),
+            pystray.MenuItem(lambda _: S("position"), position_menu),
+            pystray.MenuItem(lambda _: S("screen"), display_menu),
+            pystray.MenuItem(lambda i: S("autostart"), lambda i, it: self.toggle_autostart(),
+                             checked=lambda it: winutil.autostart_enabled()),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem(lambda i: S("quit"), lambda i, it: self.quit()),
+        )
+        self.icon = pystray.Icon("agent-radar", make_icon("grey", 0), TITLE, menu)
+
+    def refresh_tray(self, menu=False):
+        if not self.icon:
+            return
+        try:
+            if menu:
+                self.icon.update_menu()
+            snap = self.snapshot
+            if snap:
+                from .tray import STR, make_icon
+                sm = snap["summary"]
+                self.icon.icon = make_icon(sm["status"], sm["count"])
+                S = STR.get(self.cfg.get("lang"), STR["tr"])
+                bits = [f"{sm['working']} {S['work']}"] if sm["working"] else []
+                bits += [f"{sm['waiting']} {S['wait']}"] if sm["waiting"] else []
+                bits += [f"{sm['error']} {S['err']}"] if sm["error"] else []
+                self.icon.title = f"{TITLE}: " + (" · ".join(bits) or S["calm"])
+        except Exception:
+            log.exception("tray guncellenemedi")
+
+    # ---------- veri dongusu ----------
+    def collect(self):
+        if self.demo:
+            from .demo import demo_snapshot
+            return demo_snapshot()
+        from .snapshot import build_snapshot
+        return build_snapshot(self.cfg, self.quotas)
+
+    def push_update(self, force=False):
+        snap = self.snapshot
+        if not snap:
+            return
+        view = snap
+        if self.cfg.get("privacy"):
+            from .snapshot import apply_privacy
+            view = apply_privacy(snap)
+        self.js(f"AR.update({json.dumps(view)})")
+
+    def loop(self):
+        n = 0
+        while not self.stop.is_set():
+            try:
+                snap = self.collect()
+                self.paths = {t["id"]: t["open_path"] for t in snap["tasks"] if t.get("open_path")}
+                evs = events.diff(self.prev_tasks, snap["tasks"])
+                self.prev_tasks = snap["tasks"]
+                self.snapshot = snap
+                self.push_update()
+                self.refresh_tray()
+                note = events.summarize(evs)
+                if self.demo and n == 2:
+                    note = {"kind": "waiting", "count": 1, "title": "Ödeme sayfasındaki sepet hatasını düzelt", "app": "Claude Code", "model": ""}
+                if note and not self.cfg.get("muted"):
+                    if self.cfg.get("privacy"):
+                        note = dict(note, title="•••")
+                    self.js(f"AR.notify({json.dumps(note)})")
+                    log.info("bildirim: %s", note["kind"])
+            except Exception:
+                log.exception("dongu hatasi")
+            n += 1
+            self.stop.wait(POLL_SECONDS)
+
+    def watch_focus(self):
+        while not self.stop.wait(0.12):
+            try:
+                if self.js_state != "panel" or not self.hwnd:
+                    continue
+                fg = winutil.foreground_is(self.hwnd)
+                if fg and winutil.esc_pressed():
+                    self.last_focus_close = 0
+                    self.js("AR.closePanel()")
+                    continue
+                if fg:
+                    self.seen_fg = True
+                elif not self.pinned and (self.seen_fg or time.time() - self.panel_opened > 2.0):
+                    self.last_focus_close = time.time()
+                    self.js("AR.closePanel()")
+            except Exception:
+                log.exception("odak izleme")
+
+    # ---------- baslangic ----------
+    def bootstrap(self):
+        for _ in range(100):
+            self.hwnd = winutil.find_window(TITLE, own=True)
+            if self.hwnd:
+                break
+            time.sleep(0.1)
+        log.info("pencere hwnd=%s dpi_scale=%.2f", self.hwnd, winutil.dpi_scale(self.hwnd))
+        if self.hwnd:
+            winutil.set_toolwindow(self.hwnd)
+            winutil.conceal_region(self.hwnd)
+        with self.lock:
+            self.refresh_displays()
+        log.info('ekranlar: %s; konum: %s ekran=%s', self.displays, self.mode(), self.monitor.id)
+        threading.Thread(target=self.animate, name='placement', daemon=True).start()
+        self.native_ready.set()
+        if not self.demo:
+            from .collectors.quotas import QuotaStore
+            self.quotas = QuotaStore(interval=self.cfg.get("quota_refresh_minutes", 10) * 60)
+            self.quotas.start()
+        self.build_tray()
+        threading.Thread(target=self.icon.run, name="tray", daemon=True).start()
+        threading.Thread(target=self.loop, name="poll", daemon=True).start()
+        threading.Thread(target=self.watch_focus, name="focus", daemon=True).start()
+        log.info("tray + dongu baslatildi (demo=%s)", self.demo)
+
+
+def run(demo=False):
+    setup_logging()
+    winutil.set_dpi_aware()
+    mutex, already = winutil.single_instance("Local\\AgentRadarDemo" if demo else "Local\\AgentRadarSingleton")
+    if already:
+        log.warning("baska bir Agent Radar zaten calisiyor; cikiliyor")
+        return
+    log.info("Agent Radar basliyor (demo=%s, python %s)", demo, sys.version.split()[0])
+    import webview
+    app = App(demo=demo)
+    html = (Path(__file__).parent / "ui.html").read_text(encoding="utf-8")
+    app.window = webview.create_window(
+        TITLE, html=html, js_api=Api(app), width=60, height=60, frameless=True, easy_drag=False,
+        transparent=False, on_top=True, shadow=False, hidden=True, resizable=False, min_size=(1, 1),
+        focus=False, background_color="#000000")
+    try:
+        webview.start(app.bootstrap, gui="edgechromium", private_mode=False,
+                      storage_path=str(APP_DIR / "webview"))
+    except Exception:
+        log.exception("webview coktu")
+        raise
+    finally:
+        app.stop.set()
+        log.info("Agent Radar kapandi")

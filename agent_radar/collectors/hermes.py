@@ -1,0 +1,119 @@
+"""Hermes: %LOCALAPPDATA%/hermes/state.db (salt okunur)."""
+from __future__ import annotations
+
+import re
+import sqlite3
+from pathlib import Path
+
+from ..common import (DONE, ERROR, FRESH_SECONDS, IDLE, LOCALAPPDATA, STALE_SECONDS,
+                      UNKNOWN, WAITING, WORKING, active_seconds_from_ts, clean_title,
+                      existing_path, make_task, now_ts)
+
+DB_PATH = LOCALAPPDATA / "hermes" / "state.db"
+WORKING_RE = re.compile(r"tool running|receiving stream|starting new turn|terminal command|"
+                        r"delegate_task|executing|api call|thinking|streaming", re.I)
+WAITING_RE = re.compile(r"waiting for (user|approval|input)|approval|clarif|awaiting", re.I)
+TASK_RE = re.compile(r"##\s*G[öo]rev\s+([^\s:]+)\s*:\s*(.+)")
+SOURCE_LABEL = {"local": "Hermes Desktop", "cron": "Hermes (cron)", "oneshot": "Hermes (arka plan)",
+                "subagent": "Hermes (alt ajan)", "telegram": "Hermes (Telegram)"}
+
+
+def _connect(path):
+    uri = Path(path).resolve().as_uri() + "?mode=ro"
+    return sqlite3.connect(uri, uri=True, timeout=2)
+
+
+def _derive_title(conn, sid):
+    try:
+        row = conn.execute("SELECT content FROM messages WHERE session_id=? AND role='user' "
+                           "ORDER BY id LIMIT 1", (sid,)).fetchone()
+    except sqlite3.Error:
+        return ""
+    text = (row[0] or "") if row else ""
+    if not isinstance(text, str):
+        return ""
+    m = TASK_RE.search(text)
+    if m:
+        return clean_title(f"{m.group(1)} · {m.group(2)}")
+    return clean_title(text.strip().splitlines()[0] if text.strip() else "")
+
+
+def _stamps(conn, sid):
+    try:
+        rows = conn.execute("SELECT timestamp FROM messages WHERE session_id=? "
+                            "ORDER BY timestamp LIMIT 20000", (sid,)).fetchall()
+    except sqlite3.Error:
+        return []
+    out = []
+    for (t,) in rows:
+        try:
+            out.append(float(t))
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def classify(row, now):
+    """(state, detail) dondurur. Yetersiz veri -> UNKNOWN."""
+    ended, reason = row["ended_at"], row["end_reason"] or ""
+    last = row["last_activity_at"] or row["started_at"] or 0
+    age = now - last
+    desc = (row["last_activity_description"] or "").strip()
+    if ended:
+        if re.search(r"error|fail|crash", reason, re.I):
+            return ERROR, reason
+        if "orphan" in reason:
+            return (UNKNOWN, "süreç beklenmedik şekilde kapandı") if now - ended < 1800 else (None, "")
+        return DONE, ""
+    if age > STALE_SECONDS:
+        return IDLE, desc
+    if WAITING_RE.search(desc):
+        return WAITING, desc
+    if WORKING_RE.search(desc):
+        return WORKING, desc
+    return UNKNOWN, desc or "etkinlik var, ne yaptığı bilinmiyor"
+
+
+def collect(db_path=None, now=None, with_active_time=True):
+    path = Path(db_path) if db_path else DB_PATH
+    if not path.exists():
+        return []
+    now = now or now_ts()
+    conn = _connect(path)
+    conn.row_factory = sqlite3.Row
+    out = []
+    try:
+        rows = conn.execute(
+            "SELECT * FROM sessions WHERE COALESCE(hidden,0)=0 AND ("
+            " (ended_at IS NULL AND COALESCE(last_activity_at,started_at) > ?)"
+            " OR ended_at > ?) ORDER BY COALESCE(last_activity_at,started_at) DESC LIMIT 80",
+            (now - 86400, now - 6 * 3600)).fetchall()
+        for r in rows:
+            state, detail = classify(r, now)
+            if state is None:
+                continue
+            title = (r["title"] or "").strip()
+            model = r["model"] or ""
+            if model and title.endswith(f"({model})"):
+                title = title[: -len(model) - 2].rstrip()
+            if not title:
+                title = _derive_title(conn, r["id"]) or f"{SOURCE_LABEL.get(r['source'], 'Hermes')} oturumu"
+            last = r["last_activity_at"] or r["started_at"]
+            started = r["started_at"]
+            end = r["ended_at"] or now
+            active = None
+            if with_active_time and (state in (WORKING, WAITING, UNKNOWN) or r["ended_at"]):
+                st = _stamps(conn, r["id"])
+                active = active_seconds_from_ts(st) if st else None
+            tools = r["tool_call_count"]
+            if tools and not detail.startswith("tool"):
+                detail = (detail + " · " if detail else "") + f"{tools} araç çağrısı"
+            out.append(make_task(
+                id=f"hermes:{r['id']}", app=SOURCE_LABEL.get(r["source"], f"Hermes ({r['source']})"),
+                title=title, state=state, model=model, started_at=started,
+                last_activity_at=r["ended_at"] if r["ended_at"] and state in (DONE, ERROR) else last,
+                active_seconds=active, session_seconds=(end - started) if started else None,
+                detail=detail, open_path=existing_path(r["cwd"])))
+    finally:
+        conn.close()
+    return out

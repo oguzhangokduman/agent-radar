@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Agent Radar</title>
+<style>
+  :root{--line:rgba(255,255,255,.07);--txt:#eef1f6;--mut:#8a93a6;--dim:#5b6375;
+        --green:#3ddc84;--amber:#ffb340;--red:#ff5d6c;--blue:#5aa8ff;--grey:#6b7385;--sc:var(--grey);--panel-width:400px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#000;overflow:hidden}
+  body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--txt);-webkit-font-smoothing:antialiased;user-select:none;cursor:default}
+  html.paused *{animation-play-state:paused!important}
+
+  /* tek sekil: mini ada <-> bildirim <-> panel */
+  .island{position:absolute;inset:0;background:#000;overflow:hidden;
+          box-shadow:0 0 0 1px rgba(255,255,255,.09) inset;opacity:0;pointer-events:none}
+  .island.visible{opacity:1;pointer-events:auto}
+  .island[data-s="mini"]{cursor:pointer}
+  .island[data-s="note"]{cursor:pointer}
+  .layer{position:absolute;inset:0;opacity:0;filter:blur(6px);pointer-events:none;transition:opacity .18s,filter .2s}
+  .island[data-s="mini"] .mini,.island[data-s="note"] .note,.island[data-s="panel"] .panel{opacity:1;filter:none;pointer-events:auto;transition:opacity .28s .1s,filter .34s .08s}
+  .mini{display:flex;align-items:center;gap:8px;padding:0 12px 0 11px;white-space:nowrap;font-size:12.5px;font-weight:600}
+  .mini.measure{position:absolute;inset:auto;left:-9999px;top:0;opacity:0;width:max-content;height:30px;filter:none}
+  .mini .d{width:8px;height:8px;border-radius:50%;flex:none;background:var(--sc);box-shadow:0 0 10px var(--sc);transition:background .4s,box-shadow .4s}
+  .mini .t{font-variant-numeric:tabular-nums}
+  .note{display:flex;align-items:center;gap:12px;padding:0 14px 0 9px;white-space:nowrap}
+  .note .badge{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:16px;flex:none}
+  .note .tx{min-width:0;flex:1}
+  .note .t1,.note .t2{overflow:hidden;text-overflow:ellipsis}
+  .note .t1{font-size:13px;font-weight:600}.note .t2{font-size:12px;color:var(--mut)}
+  .note .ring{margin-left:auto;width:26px;height:26px;flex:none}
+  .panel{width:var(--panel-width);padding:18px 18px 14px;overflow-y:auto;scrollbar-width:none}.panel::-webkit-scrollbar{display:none}
+
+  .head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .head h1{font-size:15px;font-weight:650}.head .sub{font-size:12px;color:var(--mut)}.head .sp{flex:1}
+  .iconbtn{min-width:28px;height:28px;padding:0 6px;border-radius:9px;display:grid;place-items:center;color:var(--mut);cursor:pointer;font-size:12px;transition:background .2s,transform .35s cubic-bezier(.34,1.56,.64,1)}
+  .iconbtn:hover{background:rgba(255,255,255,.07)}.iconbtn.on{color:var(--amber);transform:rotate(-35deg)}
+  .sec{font-size:11px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);margin:14px 2px 7px;display:flex;justify-content:space-between;align-items:center}
+  .sec .tog{cursor:pointer;text-transform:none;letter-spacing:0;color:var(--mut)}
+  .card{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:16px;padding:4px;overflow:hidden}
+  .row{display:flex;gap:11px;align-items:flex-start;padding:10px;border-radius:12px;cursor:pointer;transition:background .2s,transform .35s cubic-bezier(.34,1.56,.64,1)}
+  .row:hover{background:rgba(255,255,255,.05)}.row:active{transform:scale(.985)}
+  .dot{width:16px;height:16px;flex:none;margin-top:1px;display:grid;place-items:center;position:relative}
+  .dot:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);transition:all .45s cubic-bezier(.34,1.56,.64,1)}
+  .dot.working{--c:var(--green)}.dot.waiting{--c:var(--amber)}.dot.error{--c:var(--red)}.dot.idle{--c:#3a4152}
+  .dot.unknown:before{background:transparent;border:1.5px dashed var(--dim)}
+  .dot.done{--c:var(--green)}.dot.done:before{width:16px;height:16px;background:rgba(61,220,132,.16)}
+  .dot.done:after{content:"";position:absolute;width:6px;height:3px;border-left:2px solid var(--green);border-bottom:2px solid var(--green);transform:rotate(-45deg) translate(1px,-1px)}
+  .main{flex:1;min-width:0}
+  .name{font-size:13.5px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+  .meta{display:flex;gap:3px 9px;align-items:center;margin-top:4px;font-size:12px;color:var(--mut);flex-wrap:wrap}
+  .meta .sep{color:var(--dim)}
+  .chip{font-size:10.5px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.06);color:#aeb6c5;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip.warn{background:rgba(255,179,64,.14);color:var(--amber)}.chip.bad{background:rgba(255,93,108,.14);color:var(--red)}
+  .detail{font-size:11.5px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .time{font-size:12px;color:var(--txt);font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto;padding-left:8px}
+  .time small{display:block;text-align:right;color:var(--dim);font-size:10.5px}
+  .empty{font-size:12px;color:var(--dim);padding:10px 12px}
+  .mini2{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .mini2 .qt{display:flex;justify-content:space-between;font-size:12.5px;gap:8px}.mini2 .qt span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mini2 .qt span:last-child{color:var(--mut);font-variant-numeric:tabular-nums}
+  .mini2+.mini2{margin-top:6px}
+  .prog{height:6px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:8px}
+  .prog b{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#3ddc84,#5aa8ff);width:0;transition:width 1.2s cubic-bezier(.22,1,.36,1)}
+  .q{display:flex;align-items:center;gap:8px;font-size:12px;margin:6px 0}
+  .q .lab{width:104px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.q .bar{flex:1;height:5px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden}
+  .q .bar b{display:block;height:100%;width:0;border-radius:5px;transition:width 1.2s cubic-bezier(.22,1,.36,1),background .4s}
+  .q .pct{width:38px;text-align:right;font-variant-numeric:tabular-nums}.q .rs{width:78px;text-align:right;color:var(--dim);font-size:11px}
+  .cron{display:flex;font-size:12px;padding:4px 2px;color:#c9cfdb;gap:6px}.cron span:first-child{min-width:52px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .cron span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .collapse{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s cubic-bezier(.22,1,.36,1)}.collapse>div{overflow:hidden}
+  .collapse.open{grid-template-rows:1fr}
+  .stagger>*{opacity:0;transform:translateY(8px) scale(.98)}
+  .island[data-s="panel"] .stagger>*{opacity:1;transform:none;transition:opacity .35s,transform .5s cubic-bezier(.34,1.4,.64,1)}
+  .foot{font-size:11px;color:var(--dim);margin-top:12px;text-align:center}
+  .hidden{display:none!important}
+  .enter{animation:enter .55s cubic-bezier(.34,1.45,.64,1)}
+  @keyframes enter{from{opacity:0;transform:translateY(-10px) scale(.96)}}
+</style>
+</head>
+<body>
+<div class="island" id="island" data-s="hidden">
+  <div class="layer mini" id="mini"><span class="d"></span><span class="t" id="miniT"></span></div>
+  <div class="layer note" id="note"></div>
+  <div class="layer panel" id="panel"></div>
+</div>
+<div class="mini measure" id="measure"><span class="d"></span><span class="t" id="measureT"></span></div>
+
+<script>
+"use strict";
+const I18N={
+ tr:{app:"Agent Radar",waiting:"Seni bekleyenler",active:"Aktif işler",done:"Son bitenler",queues:"Kuyruklar",quotas:"Kotalar · kullanılan",
+  sched:"Yaklaşan zamanlanmış işler",idle:"Boştaki uygulamalar",show:"göster ▾",hide:"gizle ▴",none_wait:"Şu an seni bekleyen ajan yok",none_act:"Çalışan ajan yok",
+  none_done:"Henüz biten iş yok",none_idle:"Boşta uygulama yok",calm:"Sakin",n_work:"{n} ajan çalışıyor",n_wait:"{n} seni bekliyor",n_err:"{n} hata",
+  sub:"{a} çalışıyor · {w} seni bekliyor",pin:"Ekrana sabitle",lang:"Dil / Language",last:"son etkinlik",ago_s:"{n} sn önce",ago_m:"{n} dk önce",ago_h:"{n} sa önce",ago_d:"{n} g önce",
+  active_t:"aktif",session_t:"oturum",s_working:"çalışıyor",s_waiting:"seni bekliyor",s_idle:"boşta",s_done:"bitti",s_error:"hata",s_unknown:"bilinmiyor",
+  ev_started:"Yeni iş başladı",ev_started_n:"{n} yeni iş başladı",ev_finished:"İş bitti",ev_finished_n:"{n} iş bitti",ev_waiting:"{app} seni bekliyor",ev_error:"Bir iş hata verdi",ev_error_n:"{n} iş hata verdi",
+  foot:"Salt okunur · model çağırmaz · sunucu yok · telemetri yok",tomorrow:"yarın",noactivity:"etkinlik bilgisi yok",
+  months:["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"],min:"dk",hr:"sa",day:"g",lt1:"<1 dk",open_tip:"Tıkla: klasörü/günlüğü aç"},
+ en:{app:"Agent Radar",waiting:"Waiting for you",active:"Active tasks",done:"Recently finished",queues:"Queues",quotas:"Quotas · used",
+  sched:"Upcoming scheduled jobs",idle:"Idle apps",show:"show ▾",hide:"hide ▴",none_wait:"No agent is waiting for you",none_act:"No agent is running",
+  none_done:"Nothing finished yet",none_idle:"No idle apps",calm:"Calm",n_work:"{n} agents working",n_wait:"{n} waiting for you",n_err:"{n} errors",
+  sub:"{a} working · {w} waiting for you",pin:"Pin on screen",lang:"Dil / Language",last:"last activity",ago_s:"{n}s ago",ago_m:"{n} min ago",ago_h:"{n} h ago",ago_d:"{n} d ago",
+  active_t:"active",session_t:"session",s_working:"working",s_waiting:"waiting for you",s_idle:"idle",s_done:"done",s_error:"error",s_unknown:"unknown",
+  ev_started:"New task started",ev_started_n:"{n} new tasks started",ev_finished:"Task finished",ev_finished_n:"{n} tasks finished",ev_waiting:"{app} is waiting for you",ev_error:"A task failed",ev_error_n:"{n} tasks failed",
+  foot:"Read-only · no model calls · no server · no telemetry",tomorrow:"tomorrow",noactivity:"no activity info",
+  months:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],min:"min",hr:"h",day:"d",lt1:"<1 min",open_tip:"Click: open folder/log"}
+};
+let L="tr", cfg={island_visible:true,maxH:620,maxW:400,lang:"tr",draggable:true}, S=null, st="hidden", token=0, pinned=false;
+const $=id=>document.getElementById(id);
+const t=(k,v)=>{let s=(I18N[L][k]!==undefined?I18N[L][k]:k); if(typeof s==="string"&&v) for(const x in v) s=s.replace("{"+x+"}",v[x]); return s};
+const api=(m,...a)=>{try{return (window.pywebview&&pywebview.api&&pywebview.api[m])?Promise.resolve(pywebview.api[m](...a)).catch(()=>{}):Promise.resolve()}catch(e){return Promise.resolve()}};
+function h(tag,cls,text){const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e}
+const nowS=()=>Date.now()/1000;
+const COL={green:"var(--green)",amber:"var(--amber)",red:"var(--red)",grey:"var(--grey)"};
+const SH={icon:{w:20,h:20,r:7},note:{w:340,h:52,r:26},panel:{w:400,h:620,r:28}};
+
+// ---------- bicim yardimcilari ----------
+function fmtDur(s){ if(s==null||isNaN(s)) return "—"; s=Math.max(0,s); const m=s/60;
+  if(m<1) return t("lt1"); if(m<60) return Math.round(m)+" "+t("min");
+  const hh=Math.floor(m/60); if(hh<48) return hh+" "+t("hr")+" "+Math.round(m%60)+" "+t("min"); return Math.floor(hh/24)+" "+t("day")+" "+(hh%24)+" "+t("hr"); }
+function ago(ts){ if(!ts) return t("noactivity"); const s=Math.max(0,nowS()-ts);
+  if(s<60) return t("ago_s",{n:Math.round(s)}); if(s<3600) return t("ago_m",{n:Math.round(s/60)}); if(s<86400) return t("ago_h",{n:Math.round(s/3600)}); return t("ago_d",{n:Math.round(s/86400)}); }
+const hm=ts=>{const d=new Date(ts*1000);return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
+function whenLabel(ts){ if(!ts) return ""; const d=new Date(ts*1000), n=new Date();
+  const same=d.toDateString()===n.toDateString(); const tm=new Date(n.getTime()+86400000).toDateString()===d.toDateString();
+  return same?hm(ts):tm?t("tomorrow")+" "+hm(ts):d.getDate()+" "+t("months")[d.getMonth()]; }
+
+// ---------- Native spring: the HWND and its rounded clip share each frame ----------
+const island=$("island");
+function miniShape(){ $("measureT").textContent=$("miniT").textContent; return {w:Math.ceil($("measure").getBoundingClientRect().width)+2,h:30,r:15}; }
+function shapeOf(to){ return to==="mini"?miniShape():to==="panel"?{w:cfg.maxW,h:panelHeight(),r:28}:SH[to]; }
+async function go(to){
+  const my=++token, {w,h,r}=shapeOf(to);
+  await api("shape",to,Math.min(cfg.maxW,w),Math.min(cfg.maxH,h),r);
+  if(to==="icon"){
+    await new Promise(resolve=>setTimeout(resolve,440));
+    if(my===token && st==="closing"){ setState("hidden"); api("rest"); }
+  }
+}
+function setState(s){ st=s; island.dataset.s=s; island.classList.toggle("visible",s!=="hidden");
+  document.documentElement.classList.toggle("paused",!(s==="panel"||s==="note"));
+  api("state",s); if(s==="panel") startTick(); else stopTick(); }
+const restState=()=>cfg.island_visible?"mini":"hidden";
+function toRest(){ if(restState()==="mini"){ setState("mini"); go("mini"); }
+  else { setState("closing"); go("icon"); } }
+// icon kisaltmasi: SH.icon
+async function applyRest(){ if(st==="panel"||st==="note") return;
+  if(cfg.island_visible){ if(st==="hidden"){ await api("wake"); setState("mini"); go("mini"); } else paintStatus(); }
+  else if(st==="mini"){ toRest(); } }
+
+// ---------- durum boyama ----------
+function paintStatus(){
+  if(!S) return; const s=S.summary||{}; document.documentElement.style.setProperty("--sc",COL[s.status||"grey"]);
+  let txt = s.error? t("n_err",{n:s.error}) : s.waiting? t("n_wait",{n:s.waiting}) : s.working? t("n_work",{n:s.working}) : t("calm");
+  if($("miniT").textContent!==txt){ $("miniT").textContent=txt; if(st==="mini") go("mini"); }
+  if(st==="panel") $("sub").textContent=t("sub",{a:s.working||0,w:s.waiting||0});
+}
+
+// ---------- panel ----------
+let P=null;
+function sec(key,extra){const d=h("div","sec"); const a=h("span",null,t(key)); a.dataset.i=key; d.appendChild(a); if(extra) d.appendChild(extra); return d}
+function card(){const c=h("div","card"); const rows=h("div","rows"); const ph=h("div","empty"); c.append(rows,ph); c._rows=rows; c._ph=ph; return c}
+function buildPanel(){
+  const p=$("panel"); p.textContent=""; const root=h("div","stagger"); p.appendChild(root); P={root};
+  const pin=h("div","iconbtn","📌"); pin.title=t("pin"); pin.onclick=e=>{e.stopPropagation();pinned=!pinned;pin.classList.toggle("on",pinned);api("pin",pinned)};
+  const lang=h("div","iconbtn","TR/EN"); lang.title=t("lang"); lang.onclick=e=>{e.stopPropagation();L=L==="tr"?"en":"tr";api("set_lang",L);applyLang()};
+  const titleBox=h("div"); const h1=h("h1","",t("app")); const sub=h("div","sub"); sub.id="sub"; titleBox.append(h1,sub);
+  const head=h("div","head"); head.append(titleBox,h("div","sp"),pin,lang); P.pin=pin; P.lang=lang;
+  P.cWait=card(); P.cAct=card(); P.cDone=card(); P.cIdle=card();
+  P.hQ=sec("queues"); P.bQ=h("div"); P.hK=sec("quotas"); P.bK=h("div","mini2"); P.hS=sec("sched"); P.bS=h("div","mini2");
+  const tog=h("span","tog",t("show")); tog.dataset.i="show"; P.tog=tog; P.idleOpen=false;
+  P.hI=h("div","sec"); const hi=h("span",null,t("idle")); hi.id="idleTitle"; P.hI.append(hi,tog);
+  P.box=h("div","collapse"); const inner=h("div"); inner.appendChild(P.cIdle); P.box.appendChild(inner);
+  tog.onclick=e=>{e.stopPropagation();P.idleOpen=!P.idleOpen;P.box.classList.toggle("open",P.idleOpen);tog.textContent=t(P.idleOpen?"hide":"show");setTimeout(()=>{if(st==="panel")go("panel")},480)};
+  const foot=h("div","foot",t("foot")); foot.id="foot";
+  root.append(head,sec("waiting"),P.cWait,sec("active"),P.cAct,sec("done"),P.cDone,P.hQ,P.bQ,P.hK,P.bK,P.hS,P.bS,P.hI,P.box,foot);
+  [...root.children].forEach((c,i)=>c.style.transitionDelay=(110+i*26)+"ms");
+  root._secs=[...root.querySelectorAll(".sec span[data-i]")];
+}
+function applyLang(){ if(!P) return; P.root._secs.forEach(s=>s.textContent=t(s.dataset.i)); $("idleTitle").textContent=t("idle"); P.tog.textContent=t(P.idleOpen?"hide":"show");
+  $("foot").textContent=t("foot"); P.pin.title=t("pin"); P.lang.title=t("lang"); document.documentElement.lang=L; refreshPanel(); paintStatus(); }
+
+function sync(container,items,mk,upd){
+  const have=new Map(); [...container.children].forEach(c=>have.set(c._id,c));
+  items.forEach((it,i)=>{ let el=have.get(it.id); if(el) have.delete(it.id); else { el=mk(it); el._id=it.id; if(P&&P.shown) el.classList.add("enter"); }
+    upd(el,it); const at=container.children[i]; if(at!==el) container.insertBefore(el,at||null); });
+  have.forEach(el=>el.remove());
+}
+function mkTask(it){
+  const r=h("div","row"); const dot=h("div","dot"); const main=h("div","main"); const name=h("div","name"); const meta=h("div","meta"); const det=h("div","detail"); main.append(name,meta,det);
+  const tm=h("div","time"); const t1=h("span"); const t2=h("small"); tm.append(t1,t2); r.append(dot,main,tm); r._r={dot,name,meta,det,t1,t2};
+  r.onclick=()=>api("open",r._id); r.title=t("open_tip"); return r; }
+function metaSpan(meta,parts){ meta.textContent=""; parts.forEach(p=>meta.appendChild(typeof p==="string"?h("span",null,p):p)); }
+function updTask(r,it,mode){
+  const x=r._r; r._t=it; r._mode=mode; x.dot.className="dot "+(it.state||"unknown"); x.name.textContent=it.title; r.title=it.title+"\n"+t("open_tip");
+  const parts=[it.app];
+  if(mode!=="idle"&&mode!=="done") parts.push(t("last")+" "+ago(it.last_activity_at)); else if(mode==="idle") parts.push(t("last")+" "+ago(it.last_activity_at));
+  if(it.model) parts.push(h("span","chip",it.model));
+  if(it.state==="unknown") parts.push(h("span","chip warn",t("s_unknown")));
+  if(it.state==="error") parts.push(h("span","chip bad",t("s_error")));
+  metaSpan(x.meta,parts); x.det.textContent=it.detail||""; x.det.classList.toggle("hidden",!it.detail||mode==="done"); updTimes(r);
+}
+function updTimes(r){ const it=r._t; if(!it) return; const x=r._r, live=(it.state==="working")?Math.max(0,nowS()-(S?S.generated_at:nowS())):0;
+  if(r._mode==="done"){ x.t1.textContent=hm(it.last_activity_at||nowS()); x.t2.textContent=fmtDur(it.active_seconds!=null?it.active_seconds:it.session_seconds); return; }
+  if(r._mode==="idle"){ x.t1.textContent=""; x.t2.textContent=""; return; }
+  x.t1.textContent=it.active_seconds==null?"—":fmtDur(it.active_seconds+live)+" "+t("active_t");
+  x.t2.textContent=it.session_seconds==null?"":t("session_t")+" "+fmtDur(it.session_seconds+(it.state==="working"||it.state==="waiting"||it.state==="unknown"?Math.max(0,nowS()-(S?S.generated_at:nowS())):0)); }
+function setCard(c,items,mode,emptyKey){
+  sync(c._rows,items,mkTask,(r,it)=>updTask(r,it,mode)); c._ph.textContent=items.length?"":t(emptyKey); c._ph.classList.toggle("hidden",items.length>0); }
+function refreshPanel(){
+  if(!P||!S) return; const T=S.tasks||[]; const tasks=T.filter(x=>x.kind!=="app");
+  const byAct=(a,b)=>(b.last_activity_at||0)-(a.last_activity_at||0);
+  const recentErr=x=>x.state==="error"&&nowS()-(x.last_activity_at||0)<1800;
+  const wait=tasks.filter(x=>x.state==="waiting"||recentErr(x)).sort(byAct);
+  const act=tasks.filter(x=>x.state==="working"||(x.state==="unknown")).sort(byAct);
+  const done=tasks.filter(x=>x.state==="done"||(x.state==="error"&&!recentErr(x))).sort(byAct).slice(0,5);
+  const idle=[...T.filter(x=>x.kind==="app"),...tasks.filter(x=>x.state==="idle").sort(byAct).slice(0,8)];
+  setCard(P.cWait,wait,"wait","none_wait"); setCard(P.cAct,act,"act","none_act"); setCard(P.cDone,done,"done","none_done"); setCard(P.cIdle,idle,"idle","none_idle");
+  $("idleTitle").textContent=t("idle")+" ("+idle.length+")";
+  // kuyruklar
+  const Q=S.queues||[]; P.hQ.classList.toggle("hidden",!Q.length); P.bQ.classList.toggle("hidden",!Q.length);
+  sync(P.bQ,Q,q=>{const d=h("div","mini2"); const top=h("div","qt"); const a=h("span"),b=h("span"); top.append(a,b); const ph=h("div","qt"); const p=h("span"); ph.appendChild(p); ph.style.color="var(--mut)"; ph.style.fontSize="12px";
+      const pr=h("div","prog"); const bar=h("b"); pr.appendChild(bar); d.append(top,ph,pr); d._r={a,b,p,bar}; return d},
+    (d,q)=>{d._r.a.textContent=q.title; d._r.b.textContent=q.done+"/"+q.total; d._r.p.textContent=q.phase||""; const w=q.total?q.done/q.total*100:0; requestAnimationFrame(()=>d._r.bar.style.width=w+"%");});
+  // kotalar
+  const K=(S.quotas||[]); P.hK.classList.toggle("hidden",!K.length); P.bK.classList.toggle("hidden",!K.length);
+  const GEN=/^(current )?(session|week|weekly)$/i; const wl=q=>GEN.test(q.label)?(q.window==="session"?(L==="tr"?"5 sa":"5h"):(L==="tr"?"hafta":"week")):q.label;
+  sync(P.bK,K.map(q=>({...q,id:q.provider+"|"+q.label})),q=>{const d=h("div","q"); const lab=h("span","lab"),bw=h("span","bar"),bar=h("b"),pct=h("span","pct"),rs=h("span","rs"); bw.appendChild(bar); d.append(lab,bw,pct,rs); d._r={lab,bar,pct,rs}; return d},
+    (d,q)=>{d._r.lab.textContent=q.provider+" · "+wl(q); d._r.pct.textContent="%"+q.used_pct; d._r.rs.textContent=q.reset_at?"↻ "+whenLabel(q.reset_at):(q.reset_in?"↻ "+q.reset_in:"");
+      d._r.bar.style.background=q.used_pct>=90?"var(--red)":q.used_pct>=70?"var(--amber)":"var(--green)"; requestAnimationFrame(()=>d._r.bar.style.width=Math.min(100,q.used_pct)+"%");});
+  // zamanlanmis isler
+  const C=S.scheduled||[]; P.hS.classList.toggle("hidden",!C.length); P.bS.classList.toggle("hidden",!C.length);
+  sync(P.bS,C,c=>{const d=h("div","cron"); const a=h("span"),b=h("span"); d.append(a,b); d._r={a,b}; return d},(d,c)=>{d._r.a.textContent=whenLabel(c.next_run_at); d._r.b.textContent=c.title;});
+  $("sub").textContent=t("sub",{a:(S.summary||{}).working||0,w:(S.summary||{}).waiting||0});
+}
+function panelHeight(){ let n=480; if(P&&P.root){ n=P.root.offsetHeight+34; } return Math.min(Math.max(220,n),cfg.maxH); }
+async function openPanel(){ if(st==="panel") return; if(!P) buildPanel(); refreshPanel(); P.shown=false;
+  setState("panel"); $("panel").scrollTop=0; await go("panel"); if(P) P.shown=true; api("focus"); }
+function closePanel(){ if(st!=="panel") return; toRest(); }
+let tickH=null; const startTick=()=>{ if(!tickH) tickH=setInterval(()=>{ if(P) [P.cWait,P.cAct,P.cDone,P.cIdle].forEach(c=>[...c._rows.children].forEach(updTimes)); },1000) };
+const stopTick=()=>{ clearInterval(tickH); tickH=null };
+
+// ---------- bildirim ----------
+let noteTimer=null;
+async function notify(n){
+  if(st==="panel") return;
+  const M={started:["▶","rgba(90,168,255,.16)","var(--blue)",.12],finished:["✓","rgba(61,220,132,.16)","var(--green)",1],waiting:["!","rgba(255,179,64,.18)","var(--amber)",1],error:["✕","rgba(255,93,108,.18)","var(--red)",1]}[n.kind]; if(!M) return;
+  const many=n.count>1; const t1=n.kind==="waiting"?t("ev_waiting",{app:n.app}):many?t("ev_"+n.kind+"_n",{n:n.count}):t("ev_"+n.kind);
+  const note=$("note"); note.textContent=""; const badge=h("div","badge",M[0]); badge.style.background=M[1]; badge.style.color=M[2];
+  const tx=h("div","tx"); tx.append(h("div","t1",t1),h("div","t2",n.title||"")); note.append(badge,tx);
+  const ns="http://www.w3.org/2000/svg", C=2*Math.PI*10, svg=document.createElementNS(ns,"svg"); svg.setAttribute("class","ring"); svg.setAttribute("viewBox","0 0 26 26");
+  const c1=document.createElementNS(ns,"circle"); [["cx",13],["cy",13],["r",10],["stroke","rgba(255,255,255,.12)"],["stroke-width",3],["fill","none"]].forEach(([k,v])=>c1.setAttribute(k,v));
+  const c2=document.createElementNS(ns,"circle"); [["cx",13],["cy",13],["r",10],["stroke",({started:"#5aa8ff",finished:"#3ddc84",waiting:"#ffb340",error:"#ff5d6c"})[n.kind]],["stroke-width",3],["fill","none"],["stroke-linecap","round"],["transform","rotate(-90 13 13)"],["stroke-dasharray",C],["stroke-dashoffset",C*(1-M[3])]].forEach(([k,v])=>c2.setAttribute(k,v));
+  svg.append(c1,c2); note.appendChild(svg);
+  if(st==="hidden") await api("wake");
+  setState("note"); go("note");
+  clearTimeout(noteTimer); noteTimer=setTimeout(()=>{ if(st==="note") toRest(); }, n.kind==="waiting"||n.kind==="error"?6000:3200);
+}
+
+// ---------- surukleme / tikla ----------
+let drag=null;
+island.addEventListener("pointerdown",e=>{
+  if(e.button!==0 || drag || (st!=="mini" && st!=="note")) return;
+  const started=(st==="mini" && cfg.draggable)?api("drag_begin"):Promise.resolve(false);
+  drag={id:e.pointerId,started,x:e.screenX,y:e.screenY,moved:false};
+  island.setPointerCapture(e.pointerId);
+});
+island.addEventListener("pointermove",e=>{
+  if(drag && e.pointerId===drag.id && Math.hypot(e.screenX-drag.x,e.screenY-drag.y)>=5) drag.moved=true;
+});
+async function endPointer(e,click){
+  if(!drag || e.pointerId!==drag.id) return;
+  const d=drag; drag=null;
+  const moved=await d.started?await api("drag_end"):false;
+  if(click && !d.moved && !moved && (st==="mini"||st==="note")) openPanel();
+}
+island.addEventListener("pointerup",e=>endPointer(e,true));
+island.addEventListener("pointercancel",e=>endPointer(e,false));
+island.addEventListener("lostpointercapture",e=>endPointer(e,false));
+addEventListener("keydown",e=>{ if(e.key==="Escape") closePanel(); });
+
+// ---------- Python -> JS koprusu ----------
+window.AR={
+  update(snap){ S=snap; paintStatus(); if(st==="panel") refreshPanel(); },
+  config(c){ const wasVisible=cfg.island_visible, oldW=cfg.maxW, oldH=cfg.maxH; cfg={...cfg,...c}; document.documentElement.style.setProperty("--panel-width",cfg.maxW+"px"); if(c.lang&&c.lang!==L){L=c.lang;applyLang()} if(c.island_visible!==undefined&&c.island_visible!==wasVisible) applyRest(); if((oldW!==cfg.maxW||oldH!==cfg.maxH)&&(st==="panel"||st==="note")) go(st); },
+  notify,
+  toggle(){ st==="panel"?closePanel():openPanel(); },
+  closePanel,
+  start(){ applyRest(); },
+  state(){ return st; }
+};
+window.addEventListener("pywebviewready",()=>{ api("ready"); });
+window.addEventListener("error",e=>api("log","js error: "+e.message+" @"+e.lineno));
+</script>
+</body>
+</html>

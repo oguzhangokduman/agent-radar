@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+.idea/
+.vscode/
+dist/
+build/
+
+# local verification / design drafts (may contain personal data)
+verification/
+design/
+radar_probe.py
+verify_radar.py
