@@ -29,7 +29,9 @@
   .note .t1,.note .t2{overflow:hidden;text-overflow:ellipsis}
   .note .t1{font-size:13px;font-weight:600}.note .t2{font-size:12px;color:var(--mut)}
   .note .ring{margin-left:auto;width:26px;height:26px;flex:none}
-  .panel{width:var(--panel-width);padding:14px 12px 12px 16px;overflow-y:auto}
+  .panel{width:var(--panel-width);padding:14px 12px 12px 16px;overflow-y:auto;overflow-x:hidden}
+  ::-webkit-resizer{display:none;background:transparent}
+  ::-webkit-scrollbar-corner{background:transparent}
   .panel::-webkit-scrollbar{width:6px}
   .panel::-webkit-scrollbar-thumb{background:#465164;border-radius:8px;border:1px solid #000}
   .panel::-webkit-scrollbar-thumb:hover{background:#77849a}

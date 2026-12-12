@@ -341,6 +341,13 @@ class App(Placement):
                 apply()
 
         def install():
+            # Never paint the WinForms resize grip in the corner while the
+            # window grows (the WebView2 child lags one frame behind).
+            try:
+                from System.Windows.Forms import SizeGripStyle
+                form.SizeGripStyle = SizeGripStyle.Hide
+            except Exception:
+                log.exception("size grip")
             # Avoid changing ShowInTaskbar: it can recreate the HWND while
             # WebView2 is still initializing against that handle.
             form.HandleCreated += apply
