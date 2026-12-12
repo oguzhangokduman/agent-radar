@@ -53,6 +53,7 @@ if user32:
 SPI_GETWORKAREA = 48
 SWP_NOACTIVATE, SWP_SHOWWINDOW, SWP_NOZORDER = 0x10, 0x40, 0x4
 SWP_NOSIZE, SWP_NOMOVE, SWP_FRAMECHANGED = 0x1, 0x2, 0x20
+SWP_NOCOPYBITS = 0x100  # do not drag the old rounded-corner pixels along while growing
 HWND_TOPMOST = -1
 SW_HIDE, SW_SHOWNA = 0, 8
 GWL_EXSTYLE = -20
@@ -262,7 +263,7 @@ def set_toolwindow(hwnd):
 
 
 def place(hwnd, left, top, w, h, show=True):
-    flags = SWP_NOACTIVATE | (SWP_SHOWWINDOW if show else 0)
+    flags = SWP_NOACTIVATE | SWP_NOCOPYBITS | (SWP_SHOWWINDOW if show else 0)
     user32.SetWindowPos(hwnd, ctypes.c_void_p(HWND_TOPMOST), int(left), int(top), int(w), int(h), flags)
 
 
