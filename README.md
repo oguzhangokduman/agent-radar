@@ -6,16 +6,28 @@
 
 ## Türkçe
 
-Windows 10/11 için yerel, **salt okunur** bir bildirim alanı (tray) uygulaması: bilgisayarında çalışan yapay zeka ajanlarını (Hermes, Claude Code, Codex, Antigravity, Claude masaüstü) tek yerde gösterir. Sunucu açmaz, telemetri göndermez, model çağırmaz.
+Agent Radar, Windows 10/11'de Hermes, Claude Code, Codex, Antigravity ve Claude masaüstü etkinliğini tek yerde gösterir. Yerel kayıtları salt okunur izler. Sunucu açmaz, telemetri göndermez, model çağırmaz.
 
 ### Ne gösterir?
 - **Görev takibi** (süreç değil): açık bir uygulama = çalışan ajan değildir.
 - Durumlar: **çalışıyor · seni bekliyor · boşta · bitti · hata · bilinmiyor**. Veri yetmiyorsa tahmin etmez, "bilinmiyor" der. 10 dakikadan uzun süre etkinlik yoksa "çalışıyor" gösterilmez (boşta).
 - **Aktif süre** (gerçekten çalışılan, ardışık olaylar arası ≤5 dk boşluklar toplanır) ile **oturum süresi** (oturumun açık kaldığı süre) ayrıdır; son etkinlik zamanı her satırdadır.
-- Panel sırası: Seni bekleyenler → Aktif işler → Son bitenler → Kuyruklar (eklenti) → Kotalar → Yaklaşan zamanlanmış işler → Boştaki uygulamalar (kapalı gelir).
+- Başlangıçlar sayaçta görünür. Bitişler 15 saniyelik gruplarda bildirilir. Onay, hata ve ilerleme uyarıları önceliklidir. Bildirime tıkladığında ilgili satır açılır.
+- Aynı çağrı veya hata dört kez yinelendiğinde, yeniden deneme sırasında veya bazı etkin oturumlar 5 dakika sessiz kaldığında kontrol önerilir. Bunlar olası takılma işaretleridir. Ayrıntılarda son sekiz çağrıya kadar işlem dağılımı ve kayıtta bağı bulunan alt ajanlar görünür.
+- **Teslim kutusu** izlenen oturumlardaki son biten işleri gösterir. Mesajı okumak veya çıktıyı açmak teslimi okundu olarak işaretler. Durumu elle değiştirebilirsin. Radar son 500 okundu kaydının özet kimliklerini tutar, mesajları arşivlemez.
 - Tray simgesi her zaman vardır; rengi genel durum (yeşil çalışıyor, sarı seni bekliyor, kırmızı hata, gri sakin), üstünde sayı rozeti. Sol tık paneli açar/kapar. Sağ tık menüsü: yüzen adayı göster/gizle, bildirimleri sustur, gizlilik modu (başlıkları gizler), başlangıçta çalıştır, çıkış.
 - Yüzen ada: görev çubuğunun üstünde küçük siyah hap, sürüklenebilir; tıklayınca panele dönüşür. Gizliyken de bildirimler aynı biçimde belirir (ada kısa süre görünür, bildirime genişler, geri toplanıp kaybolur).
-- Esc veya pencere dışına tıklama paneli kapatır (📌 ile sabitlenmediyse). Satıra tıklamak ilgili klasörü açar.
+- Esc veya pencere dışına tıklama paneli kapatır (📌 ile sabitlenmediyse). Paneli fare tekerleği veya dokunmatik yüzeyle kaydırabilirsin.
+- Görev satırını genişletince kayıtlı uygulamaya göre **Hermes’te aç** veya **Codex’te aç** ilgili oturuma gider. Claude Code için **Devam komutu** oturuma özel komutu gösterir.
+- **Son mesaj** tıklandığında yerel kayıttaki son okunabilir ajan mesajından en fazla 2.000 karakter gösterir. Gizlilik modunda mesaj ve devam komutu gizlenir. Pixel kuyruğunda proje ve görev kodu eşleşirse mevcut metin çıktısı **Çıktıyı aç** ile açılır.
+
+### İzin istekleri
+
+Codex ve Claude Code için `python -m agent_radar --permissions install` mevcut kullanıcı ayarlarını yedekler ve iki uygulamaya birer `PermissionRequest` kancası ekler. Kaldırmak için `python -m agent_radar --permissions remove` çalıştır. Kanca ayrı bir süreçte çalışır, Radar kapalıyken de açılabilir. Codex'te Ayarlar → Hooks bölümünde yeni kancayı incelemek gerekebilir. Açık oturumlar için uygulamayı yeniden başlatmak gerekebilir.
+
+Her pencere yalnız bir araç isteğine bağlıdır. İki adımda tek seferlik onay verilir. Ret o isteği reddeder. Kapatma, 85 saniye bekleme veya gizlilik modu kararı asıl uygulamaya bırakır. Onay kutusu araç girdisini içerdiği için hassas bilgi gösterebilir.
+
+Hermes'te **İzin isteğini gör** yerel ağ geçidindeki canlı oturumu sorgular. Karar öncesi istek içeriği, kimliği ve yürütme nesli yeniden kontrol edilir. Kimlik doğrulanamazsa Hermes'te incele. Antigravity ve serbest metin sorularında yanıtı kaynak uygulama alır.
 
 ### Kurulum
 ```bat
@@ -51,7 +63,7 @@ Lisans: MIT.
 
 ## English
 
-A local, **read-only** Windows 10/11 notification-area (tray) app that shows every AI agent running on your PC (Hermes, Claude Code, Codex, Antigravity, Claude desktop) in one place. No server, no telemetry, no model calls.
+A local Windows 10/11 tray app for Hermes, Claude Code, Codex, Antigravity and Claude desktop. It reads local activity logs without modifying them. No server, telemetry or model calls.
 
 ### What it shows
 - **Tasks, not processes**: an open app does not mean a running agent.
@@ -60,7 +72,8 @@ A local, **read-only** Windows 10/11 notification-area (tray) app that shows eve
 - Panel order: Waiting for you → Active → Recently finished → Queues (plugin) → Quotas → Upcoming scheduled jobs → Idle apps (collapsed).
 - Always-present tray icon whose colour is the overall status (green working, amber waiting, red error, grey calm) with a count badge. Left click toggles the panel; right-click menu: show/hide floating island, mute notifications, privacy mode (hides titles), run at startup, quit.
 - Floating island: a small black pill above the taskbar, draggable; click morphs it into the panel. When hidden, notifications still appear the same way (pill appears, expands, retracts, disappears).
-- Esc or clicking elsewhere closes the panel (unless pinned 📌). Clicking a row opens the related folder.
+- Esc or clicking elsewhere closes the panel (unless pinned 📌). Expand a row for recent tools, linked agents, messages and available session or output actions. The inbox tracks read status within recent tasks.
+- Use `python -m agent_radar --permissions install` or `--permissions remove` for Codex and Claude Code permission hooks. Review new hooks in the host app. The hook can run when Radar is closed. Closing the prompt, privacy mode or an 85-second timeout leaves the decision to the host. Hermes reviews use the running local gateway and revalidate the exact pending request.
 
 ### Install
 ```bat

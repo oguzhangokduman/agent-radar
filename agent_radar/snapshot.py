@@ -1,9 +1,12 @@
 """Tum toplayicilari calistirip tek bir goruntu (snapshot) uretir."""
 from __future__ import annotations
 
+import hashlib
 import logging
+from collections import Counter
 
 from . import plugins
+from .activity import annotate
 from .collectors import antigravity, claude_code, claude_desktop, codex, cron, hermes
 from .common import DONE, ERROR, IDLE, UNKNOWN, WAITING, WORKING, now_ts
 
@@ -30,16 +33,27 @@ def partition_tasks(tasks, now):
 def summarize_state(tasks, now):
     groups = partition_tasks(tasks, now)
     working, waiting, errors = (len(groups[k]) for k in (WORKING, WAITING, ERROR))
+    warnings = sum(bool(t.get("warning")) for t in tasks)
     if errors:
         status = "red"
-    elif waiting:
+    elif waiting or warnings:
         status = "amber"
     elif working:
         status = "green"
     else:
         status = "grey"
     return {"status": status, "working": working, "waiting": waiting, "error": errors,
-            "count": working + waiting + errors, "unknown": len(groups[UNKNOWN])}
+            "count": working + waiting + errors + sum(bool(t.get("warning")) for t in groups[UNKNOWN]),
+            "warnings": warnings, "unknown": len(groups[UNKNOWN])}
+
+
+def distinguish_tasks(tasks):
+    jobs = [t for t in tasks if t.get("kind") == "task"]
+    prefixes = Counter(t["title"][:32].casefold() for t in jobs)
+    for task in jobs:
+        if prefixes[task["title"][:32].casefold()] > 1:
+            code = hashlib.blake2s(task["id"].encode(), digest_size=3).hexdigest().upper()
+            task["title"] = f"#{code} · {task['title']}"
 
 
 def build_snapshot(cfg=None, quotas=None, now=None):
@@ -63,10 +77,12 @@ def build_snapshot(cfg=None, quotas=None, now=None):
         scheduled = []
         errors.append(f"cron: {e}")
     try:
-        queues = plugins.collect_queues(plug)
+        queues = plugins.collect_queues(plug, tasks)
     except Exception as e:
         queues = []
         errors.append(f"plugins: {e}")
+    annotate(tasks, now)
+    distinguish_tasks(tasks)
     return {"generated_at": now, "tasks": tasks, "scheduled": scheduled, "queues": queues,
             "quotas": quotas.get() if quotas else [], "summary": summarize_state(tasks, now),
             "errors": errors}
@@ -75,7 +91,8 @@ def build_snapshot(cfg=None, quotas=None, now=None):
 def apply_privacy(snap):
     """Gizlilik modu: gorev basliklarini gizler (kopya dondurur)."""
     s = dict(snap)
-    s["tasks"] = [dict(t, title=t["app"] if t.get("kind") == "app" else "•••", detail="", tool_calls=0)
+    s["tasks"] = [dict(t, title=t["app"] if t.get("kind") == "app" else "•••", detail="", tool_calls=0,
+                       conversation="", last_tool="", steps={}, recent_count=0)
                   for t in snap["tasks"]]
     s["queues"] = [dict(q, running=[]) for q in snap.get("queues", [])]
     return s

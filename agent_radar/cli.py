@@ -11,7 +11,12 @@ def main(argv=None):
     ap.add_argument("--snapshot", action="store_true", help="UI olmadan JSON goruntuyu yazdir")
     ap.add_argument("--demo", action="store_true", help="uydurma anonim veri (ekran goruntusu icin)")
     ap.add_argument("--with-quotas", action="store_true", help="--snapshot ile kotalari da canli cek (yavas)")
+    ap.add_argument("--permissions", choices=("install", "remove"), help="Codex ve Claude Code izin penceresi")
     a = ap.parse_args(argv)
+    if a.permissions:
+        from .permission_setup import install
+        install(a.permissions == "install")
+        return
     if a.snapshot:
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(encoding="utf-8")

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from pathlib import Path
+from ..activity import tools_recent
 
 from ..common import (DONE, ERROR, FRESH_SECONDS, IDLE, LOCALAPPDATA, STALE_SECONDS,
                       UNKNOWN, WAITING, WORKING, active_seconds_from_ts, clean_title,
@@ -13,12 +14,13 @@ DB_PATH = LOCALAPPDATA / "hermes" / "state.db"
 WORKING_RE = re.compile(r"tool running|concurrent tools running|receiving stream|starting new turn|terminal command|"
                         r"delegate_task|executing|api call|thinking|streaming", re.I)
 WAITING_RE = re.compile(r"waiting for (user|approval|input)|approval|clarif|awaiting", re.I)
-TASK_RE = re.compile(r"##\s*G[öo]rev\s+([^\s:]+)\s*:\s*(.+)")
+TASK_RE = re.compile(r"^\s*(?:#{1,6}\s*)?(?:G[öo]rev|Task)(?:[ \t]+([^\s:]+))?[ \t]*:[ \t]*(.+)", re.I | re.M)
 SOURCE_LABEL = {"local": "Hermes Desktop", "cron": "Hermes (cron)", "oneshot": "Hermes (arka plan)",
                 "subagent": "Hermes (alt ajan)", "telegram": "Hermes (Telegram)"}
 
 
 ACTIVITY_LABELS = tuple((re.compile(pattern, re.I), label) for pattern, label in (
+    (r"retry backoff", "Yeniden denemek için bekliyor"),
     (r"receiving stream", "Yanıt alınıyor"),
     (r"concurrent tools running", "Araçlar paralel çalışıyor"),
     (r"terminal command", "Terminal komutu çalışıyor"),
@@ -48,19 +50,27 @@ def _connect(path):
     return sqlite3.connect(uri, uri=True, timeout=2)
 
 
-def _derive_title(conn, sid):
+def _derive_title(conn, sid, source, fallback):
     try:
-        row = conn.execute("SELECT content FROM messages WHERE session_id=? AND role='user' "
-                           "ORDER BY id LIMIT 1", (sid,)).fetchone()
+        direction = "ASC" if source in ("oneshot", "subagent", "cron") else "DESC"
+        row = conn.execute("SELECT substr(content,1,16384) FROM messages WHERE session_id=? AND role='user' "
+                           f"ORDER BY id {direction} LIMIT 1", (sid,)).fetchone()
     except sqlite3.Error:
-        return ""
+        return fallback
     text = (row[0] or "") if row else ""
     if not isinstance(text, str):
-        return ""
+        return fallback
     m = TASK_RE.search(text)
     if m:
-        return clean_title(f"{m.group(1)} · {m.group(2)}")
-    return clean_title(text.strip().splitlines()[0] if text.strip() else "")
+        return clean_title(" · ".join(filter(None, m.groups())))
+    first = text.strip().splitlines()[0] if text.strip() else ""
+    if first.startswith(("<", "[", "{")) or (source == "cron" and fallback):
+        return fallback
+    prompt = clean_title(first.lstrip("# "))
+    if fallback and (len(prompt) < 3 or first.startswith("#") or
+                     prompt.casefold() in {"evet", "hayır", "tamam", "devam", "devam et", "continue", "yes"}):
+        return fallback
+    return prompt or fallback
 
 
 def _stamps(conn, sid):
@@ -121,8 +131,8 @@ def collect(db_path=None, now=None, with_active_time=True):
             model = r["model"] or ""
             if model and title.endswith(f"({model})"):
                 title = title[: -len(model) - 2].rstrip()
-            if not title:
-                title = _derive_title(conn, r["id"]) or f"{SOURCE_LABEL.get(r['source'], 'Hermes')} oturumu"
+            conversation = title
+            title = _derive_title(conn, r["id"], r["source"], title) or f"{SOURCE_LABEL.get(r['source'], 'Hermes')} oturumu"
             last = r["last_activity_at"] or r["started_at"]
             started = r["started_at"]
             end = r["ended_at"] or now
@@ -137,6 +147,20 @@ def collect(db_path=None, now=None, with_active_time=True):
                 active_seconds=active, session_seconds=(end - started) if started else None,
                 detail=detail, open_path=existing_path(r["cwd"]))
             task["tool_calls"] = r["tool_call_count"] or 0
+            if r["source"] == "subagent" and "parent_session_id" in r.keys() and r["parent_session_id"]:
+                task["parent_id"] = f"hermes:{r['parent_session_id']}"
+            if conversation and title != conversation and title not in conversation:
+                task["conversation"] = clean_title(conversation)
+            if task["tool_calls"]:
+                try:
+                    tools = conn.execute("SELECT tool_name, substr(content,1,512) FROM messages "
+                                         "WHERE session_id=? AND role='tool' ORDER BY id DESC LIMIT 8",
+                                         (r["id"],)).fetchall()
+                except sqlite3.Error:
+                    tools = []
+                task.update(tools_recent([(name, value if isinstance(value, str) and
+                                     re.search(r"error|failed|timeout|hata", value, re.I) else "")
+                                    for name, value in tools]))
             out.append(task)
     finally:
         conn.close()

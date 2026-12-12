@@ -52,6 +52,26 @@ def test_missing_db(tmp_path):
     assert hermes.collect(tmp_path / "yok.db", now=NOW) == []
 
 
+def test_assignment_overrides_shared_chat_and_privacy_masks_context(tmp_path):
+    from agent_radar.snapshot import apply_privacy
+    db = tmp_path / "state.db"
+    make_db(db, [(sid, "subagent", "Ortak konu", "m", NOW-60, None, None, NOW-1,
+                  "tool running", 1, "") for sid in ("a", "b")],
+            [("a", "user", "# Ortak\n## Görev A: Kaynakları kontrol et", NOW-60),
+             ("b", "user", "Task: Tabloyu hazırla", NOW-60),
+             ("a", "tool", "private output", NOW-5)])
+    with sqlite3.connect(db) as conn:
+        conn.execute("ALTER TABLE messages ADD COLUMN tool_name TEXT")
+        conn.execute("UPDATE messages SET tool_name='search_files' WHERE role='tool'")
+    tasks = by_id(hermes.collect(db, now=NOW))
+    assert tasks["a"]["title"] == "A · Kaynakları kontrol et"
+    assert tasks["b"]["title"] == "Tabloyu hazırla"
+    assert tasks["a"]["conversation"] == "Ortak konu"
+    assert tasks["a"]["last_tool"] == "search_files"
+    hidden = apply_privacy({"tasks": [tasks["a"]]})["tasks"][0]
+    assert hidden["title"] == "•••" and not hidden["conversation"] and not hidden["last_tool"]
+
+
 def test_db_opened_read_only(tmp_path):
     db = tmp_path / "state.db"
     make_db(db, [("a", "local", "x", "m", NOW - 10, None, None, NOW - 1, "tool running", 0, "")])

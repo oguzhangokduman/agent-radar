@@ -14,6 +14,18 @@ def test_first_snapshot_silent():
     assert events.diff(None, [T("1", "working")]) == []
 
 
+def test_duplicate_agents_have_stable_labels_in_batch():
+    from agent_radar.snapshot import distinguish_tasks
+    tasks = [dict(T(i, "working"), title="Ortak") for i in ("a", "b")]
+    reverse = [dict(t) for t in reversed(tasks)]
+    distinguish_tasks(tasks)
+    distinguish_tasks(reverse)
+    assert tasks == reverse[::-1]
+    assert tasks[0]["title"] != tasks[1]["title"]
+    note = events.summarize(events.diff([], tasks))
+    assert all(t["title"] in note["title"] for t in tasks)
+
+
 def test_transitions():
     prev = [T("1", "working"), T("2", "working"), T("3", "idle"), T("4", "working")]
     cur = [T("1", "done"), T("2", "waiting"), T("3", "working"), T("4", "error"), T("5", "working")]

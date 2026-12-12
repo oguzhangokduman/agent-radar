@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import os
 import re
+from itertools import chain
 from pathlib import Path
+from ..activity import tools_recent
 
 from ..common import (DONE, FRESH_SECONDS, HOME, IDLE, STALE_SECONDS, UNKNOWN, WAITING,
                       WORKING, active_seconds_from_ts, clean_title, existing_path,
@@ -39,8 +41,9 @@ def _tail_state(path, size):
         f.seek(max(0, size - TAIL_BYTES))
         chunk = f.read()
     lines = chunk.split(b"\n")
-    model = ""
+    model, request = "", ""
     result = None
+    calls = []
     for raw in reversed(lines):
         raw = raw.strip()
         if not raw.startswith(b"{"):
@@ -50,10 +53,21 @@ def _tail_state(path, size):
         except ValueError:
             continue
         t = d.get("type")
+        if t == "assistant" and len(calls) < 8:
+            blocks = (d.get("message") or {}).get("content")
+            if isinstance(blocks, list):
+                calls.extend((b.get("name"), b.get("input")) for b in reversed(blocks)
+                             if isinstance(b, dict) and b.get("type") == "tool_use")
+        if t == "user" and not request and not d.get("isMeta"):
+            parts = (d.get("message") or {}).get("content")
+            if not (isinstance(parts, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in parts)):
+                txt = _text_of(parts)
+                if _real_prompt(txt):
+                    request = clean_title(txt)
         if t == "assistant" and not model:
             model = (d.get("message") or {}).get("model", "") or ""
         if result is not None:
-            if model:
+            if model and request:
                 break
             continue
         if t == "system" and d.get("subtype") == "stop_hook_summary":
@@ -74,7 +88,7 @@ def _tail_state(path, size):
                 result = "tool_done"
             else:
                 result = "prompt"
-    return result, model
+    return result, model, request, tools_recent(calls[:8])
 
 
 def _head_meta(path):
@@ -120,10 +134,11 @@ def _meta(path, mtime, size):
         return hit[1]
     cwd, title = _head_meta(path)
     stamps = _timestamps(path, size)
-    state, model = _tail_state(path, size)
+    state, model, request, activity = _tail_state(path, size)
+    title = request or title
     meta = {"cwd": cwd, "title": title, "started": min(stamps) if stamps else None,
             "active": active_seconds_from_ts(stamps) if stamps else None,
-            "turn": state, "model": model}
+            "turn": state, "model": model, "activity": activity}
     _cache[key] = ((mtime, size), meta)
     return meta
 
@@ -148,7 +163,7 @@ def collect(projects_dir=None, now=None, max_age=24 * 3600, max_files=30):
         for pd in base.iterdir():
             if not pd.is_dir():
                 continue
-            for f in pd.glob("*.jsonl"):
+            for f in chain(pd.glob("*.jsonl"), pd.glob("*/subagents/agent-*.jsonl")):
                 try:
                     stt = f.stat()
                 except OSError:
@@ -173,4 +188,8 @@ def collect(projects_dir=None, now=None, max_age=24 * 3600, max_files=30):
             started_at=m["started"], last_activity_at=mtime, active_seconds=m["active"],
             session_seconds=max(0.0, mtime - m["started"]) if m["started"] else None,
             detail=detail, open_path=existing_path(m["cwd"])))
+        out[-1]["transcript"] = str(f)
+        out[-1].update(m["activity"])
+        if f.parent.name == "subagents":
+            out[-1]["parent_id"] = f"claude-code:{f.parent.parent.name}"
     return out

@@ -33,12 +33,9 @@
   .note .t1,.note .t2{overflow:hidden;text-overflow:ellipsis}
   .note .t1{font-size:13px;font-weight:600}.note .t2{font-size:12px;color:var(--mut)}
   .note .ring{margin-left:auto;width:26px;height:26px;flex:none}
-  .panel{width:var(--panel-width);padding:14px 12px 12px 16px;overflow-y:auto;overflow-x:hidden}
+  .panel{width:var(--panel-width);padding:14px 16px 12px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
   ::-webkit-resizer{display:none;background:transparent}
-  ::-webkit-scrollbar-corner{background:transparent}
-  .panel::-webkit-scrollbar{width:6px}
-  .panel::-webkit-scrollbar-thumb{background:#465164;border-radius:8px;border:1px solid #000}
-  .panel::-webkit-scrollbar-thumb:hover{background:#77849a}
+  .panel::-webkit-scrollbar{display:none;width:0}
 
   .head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
   .head h1{font-size:15px;font-weight:650}.head .sub{font-size:12px;color:var(--mut)}.head .sp{flex:1}
@@ -47,17 +44,48 @@
   .sec{font-size:11px;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);margin:14px 2px 7px;display:flex;justify-content:space-between;align-items:center}
   .sec .tog{cursor:pointer;text-transform:none;letter-spacing:0;color:var(--mut)}
   .card{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:16px;padding:4px;overflow:hidden}
-  .row{border-radius:9px}
+  .rows{display:grid;gap:5px}
+  .row{position:relative;min-width:0;border-radius:12px;transition:background-color .15s,box-shadow .15s}
+  .row:hover{background:rgba(255,255,255,.065)}
+  .row[open]{background:rgba(90,168,255,.085);box-shadow:inset 0 0 0 1px rgba(90,168,255,.22)}
+  .row[open]:hover{background:rgba(90,168,255,.12)}
+  .row:has(>.task-line:active){background:rgba(90,168,255,.17)}
   summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
   summary:focus-visible,.open-path:focus-visible{outline:1px solid var(--blue);outline-offset:-2px}
-  .task-line{display:flex;gap:7px;align-items:center;padding:5px 7px;min-height:34px;border-radius:inherit}
-  .task-line:hover,.row[open]>.task-line{background:rgba(255,255,255,.06)}
+  .task-line{display:flex;gap:7px;align-items:center;padding:8px 9px;min-height:34px;border-radius:12px}
   summary::after{content:"▸";color:var(--mut);font-size:12px;flex:none}
   details[open]>summary::after{content:"▾"}
   .group>.sec{justify-content:flex-start;gap:6px}
-  .tech{padding:3px 9px 8px 30px;font-size:12px;color:var(--mut);overflow-wrap:anywhere}
-  .tech .detail{margin:2px 0 0}
-  .open-path{border:0;background:none;color:var(--blue);font:inherit;cursor:pointer;padding:3px 0;text-decoration:underline}
+  .tech{margin:0 12px 0 32px;padding:7px 0 9px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;color:var(--mut);overflow-wrap:anywhere}
+  .tech .detail{color:var(--txt)}
+  .facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px}
+  .facts dt{color:var(--dim)}.facts dd{color:#dae1ec}
+  .actions{display:flex;flex-wrap:wrap;gap:5px}
+  .actions:not(:empty){margin-top:8px}
+  .open-path{border:0;border-radius:7px;background:#ffffff0d;color:#d2dce9;font:inherit;cursor:pointer;padding:4px 8px}
+  .open-path:first-child{background:#5aa8ff20;color:#99caff}
+  .open-path:hover{background:#5aa8ff35;color:#fff}
+  .open-path:active{background:#5aa8ff50}
+  .open-path.allow{background:#14543d;color:#beffdf}.open-path.deny{background:#632836;color:#ffdae0}
+  .open-path:disabled{opacity:.55;cursor:wait}
+  .preview:not(:empty){margin-top:10px;padding:10px 12px;border-radius:10px;background:#090e16;border:1px solid #93b9ed21;color:#dbe5f3;font-size:13px;line-height:1.55;white-space:pre-wrap;user-select:text}
+  .preview header{display:flex;align-items:center;justify-content:space-between;color:#9ac9ff;font-size:12px;font-weight:600;margin-bottom:7px}
+  .preview p+p,.preview p+ul,.preview ul+p,.preview h4{margin-top:8px}
+  .preview ul{padding-left:17px}.preview li::marker{color:var(--blue)}
+  .preview code{color:#b2deff;background:#193151;padding:1px 4px;border-radius:4px;font-size:12px}
+  .preview pre{white-space:pre-wrap;background:#0006;padding:8px;border-radius:6px;font-size:12px}
+  .preview .body.folded{max-height:165px;overflow:hidden;mask-image:linear-gradient(#000 78%,transparent)}
+  .live{margin-top:4px;font-size:12px;color:#95c8fa;line-height:1.4;overflow-wrap:anywhere;text-wrap:pretty}
+  .live.warn{color:var(--amber)}.live:empty,.family:empty{display:none}
+  .family{border-left:1px solid #6394ce60;margin-top:8px;padding-left:8px;display:grid;gap:4px}
+  .family button{text-align:left;overflow-wrap:anywhere}
+  .family details{min-width:0}.family summary{color:#a8ccf2;padding:3px 0}
+  .family summary::after{margin-left:6px}.family .family{margin-top:2px}
+  .family .open-path{width:100%;white-space:normal}
+  .unread .time{color:#8bc4ff}.unread .time:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--blue);margin:0 6px 2px 0}
+  .inbox-controls{display:flex;align-items:center;gap:6px;font:12px "Segoe UI";text-transform:none;letter-spacing:0}
+  .inbox-controls button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--blue)}
+  .more{display:block;margin:5px auto 0}
   .dot{width:16px;height:16px;flex:none;margin-top:1px;display:grid;place-items:center;position:relative}
   .dot:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);transition:all .45s cubic-bezier(.34,1.56,.64,1)}
   .dot.working{--c:var(--green)}.dot.waiting{--c:var(--amber)}.dot.error{--c:var(--red)}.dot.idle{--c:#3a4152}
@@ -88,14 +116,12 @@
   .q .pct{width:38px;text-align:right;font-variant-numeric:tabular-nums}.q .rs{width:78px;text-align:right;color:var(--dim);font-size:11px}
   .cron{display:flex;font-size:12px;padding:4px 2px;color:#c9cfdb;gap:6px}.cron span:first-child{min-width:52px;color:var(--mut);font-variant-numeric:tabular-nums}
   .cron span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .panel{scrollbar-gutter:stable;overscroll-behavior:contain;scroll-padding-top:70px}
-  .panel::-webkit-scrollbar-track{margin:22px 0}
-  .head{position:sticky;top:-14px;z-index:1;background:#101216;padding:14px 16px 10px;margin:-14px -12px 0 -16px;border-bottom:1px solid var(--line)}
+  .panel{overscroll-behavior:contain;scroll-padding-top:70px}
+  .head{position:sticky;top:-14px;z-index:1;background:#101216;padding:14px 16px 10px;margin:-14px -16px 0;border-bottom:1px solid var(--line)}
   .iconbtn{border:0;background:#ffffff0b;font-family:inherit}
   .iconbtn:focus-visible{outline:2px solid var(--blue)}
   .iconbtn.on{background:#ffb3401c}
-  .row+.row:before{content:'';display:block;height:1px;margin:0 10px 0 30px;background:var(--line)}
-  .task-line{padding-block:8px;transition:background .15s}
+  .row+.row:before{content:'';position:absolute;top:-3px;left:32px;right:10px;height:1px;background:var(--line)}
   .meta{margin-top:3px}
   .sec{font-weight:600}
   .island[data-s="panel"] .stagger>:not(.head){animation:reveal .25s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:var(--delay)}
@@ -118,22 +144,36 @@
 <script>
 "use strict";
 const I18N={
- tr:{app:"Agent Radar",waiting:"Seni bekleyenler",active:"Aktif işler",unknown:"Durumu bilinmeyenler",errors:"Hatalar",tools:"{n} araç çağrısı",done:"Son bitenler",queues:"Kuyruklar",quotas:"Kotalar · kullanılan",
+ tr:{app:"Agent Radar",waiting:"Seni bekleyenler",active:"Aktif işler",unknown:"Durumu bilinmeyenler",errors:"Hatalar",tools:"{n} araç çağrısı",done:"Teslim kutusu",queues:"Kuyruklar",quotas:"Kotalar · kullanılan",
+  retry:"Yeniden deneme bekleniyor",repeat:"Aynı işlem 4 kez tekrarlandı",silent:"5 dakikadır etkinlik yok",attention:"Kontrol gerektirebilir",ev_warning:"İlerlemeyi kontrol et",ev_warning_n:"{n} işte ilerlemeyi kontrol et",
+  parent:"Üst ajan",children:"{n} alt ajan",unread:"Okunmamış · {n}",mark:"Okundu",unmark:"Okunmadı olarak işaretle",more:"Daha fazla göster",less:"Daralt",fresh:"Yenile",no_unread:"Okunmamış teslim yok",recent:"Son işlem",review:"İsteği incele",
   sched:"Yaklaşan zamanlanmış işler",idle:"Boştaki uygulamalar",show:"göster ▾",hide:"gizle ▴",none_wait:"Şu an seni bekleyen ajan yok",none_act:"Çalışan ajan yok",
   none_done:"Henüz biten iş yok",none_idle:"Boşta uygulama yok",calm:"Sakin",n_work:"{n} ajan çalışıyor",n_wait:"{n} seni bekliyor",n_err:"{n} hata",
   sub:"{a} çalışıyor · {w} seni bekliyor",sub_err:" · {n} hata",pin:"Ekrana sabitle",lang:"Dil / Language",last:"son etkinlik",ago_s:"{n} sn önce",ago_m:"{n} dk önce",ago_h:"{n} sa önce",ago_d:"{n} g önce",
+  conversation:"Konuşma",last_tool:"Son araç",started_at:"Başlangıç",duration:"Süre",ev_waiting_n:"{n} ajan seni bekliyor",
   active_t:"aktif",session_t:"oturum",s_working:"çalışıyor",s_waiting:"seni bekliyor",s_idle:"boşta",s_done:"bitti",s_error:"hata",s_unknown:"bilinmiyor",
   ev_started:"Yeni iş başladı",ev_started_n:"{n} yeni iş başladı",ev_finished:"İş bitti",ev_finished_n:"{n} iş bitti",ev_waiting:"{app} seni bekliyor",ev_error:"Bir iş hata verdi",ev_error_n:"{n} iş hata verdi",
-  foot:"Salt okunur · model çağırmaz · sunucu yok · telemetri yok",tomorrow:"yarın",noactivity:"etkinlik bilgisi yok",
-  months:["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"],min:"dk",hr:"sa",day:"g",lt1:"<1 dk",open_path:"Klasörü / günlüğü aç"},
- en:{app:"Agent Radar",waiting:"Waiting for you",active:"Active tasks",unknown:"Unknown status",errors:"Errors",tools:"{n} tool calls",done:"Recently finished",queues:"Queues",quotas:"Quotas · used",
+  reads:"{n} okuma",writes:"{n} düzenleme",searches:"{n} arama",commands:"{n} komut",steps:"Son {n} işlem",alerts:"{n} uyarı",
+  foot:"Yerel takip · model çağırmaz · telemetri yok",tomorrow:"yarın",noactivity:"etkinlik bilgisi yok",
+  months:["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"],min:"dk",hr:"sa",day:"g",lt1:"<1 dk",
+  permission:"İzin isteğini gör",once:"Bir kez onayla",deny:"Reddet",confirm:"Onayı doğrula",resolved:"Karar iletildi",unavailable:"İstek doğrulanamadı. Güncel durumu Hermes’te kontrol et.",
+  resume:"Devam komutu",resume_hint:"Proje terminalinde bu oturuma dönmek için",
+  hermes:"Hermes’te aç",codex:"Codex’te aç",output:"Çıktıyı aç",reply:"Son mesaj",hide_reply:"Mesajı gizle",empty_reply:"Henüz okunabilir bir ajan mesajı yok.",failed:"Açılamadı. Görev veya dosya artık erişilebilir olmayabilir."},
+ en:{app:"Agent Radar",waiting:"Waiting for you",active:"Active tasks",unknown:"Unknown status",errors:"Errors",tools:"{n} tool calls",done:"Inbox",queues:"Queues",quotas:"Quotas · used",
+  retry:"Waiting to retry",repeat:"Same operation repeated 4 times",silent:"No activity for 5 minutes",attention:"May need attention",ev_warning:"Check progress",ev_warning_n:"Check progress on {n} tasks",
+  parent:"Parent agent",children:"{n} subagents",unread:"Unread · {n}",mark:"Mark read",unmark:"Mark unread",more:"Show more",less:"Show less",fresh:"Refresh",no_unread:"No unread deliveries",recent:"Last action",review:"Review request",
   sched:"Upcoming scheduled jobs",idle:"Idle apps",show:"show ▾",hide:"hide ▴",none_wait:"No agent is waiting for you",none_act:"No agent is running",
   none_done:"Nothing finished yet",none_idle:"No idle apps",calm:"Calm",n_work:"{n} agents working",n_wait:"{n} waiting for you",n_err:"{n} errors",
   sub:"{a} working · {w} waiting for you",sub_err:" · {n} errors",pin:"Pin on screen",lang:"Dil / Language",last:"last activity",ago_s:"{n}s ago",ago_m:"{n} min ago",ago_h:"{n} h ago",ago_d:"{n} d ago",
+  conversation:"Conversation",last_tool:"Last tool",started_at:"Started",duration:"Duration",ev_waiting_n:"{n} agents need you",
   active_t:"active",session_t:"session",s_working:"working",s_waiting:"waiting for you",s_idle:"idle",s_done:"done",s_error:"error",s_unknown:"unknown",
   ev_started:"New task started",ev_started_n:"{n} new tasks started",ev_finished:"Task finished",ev_finished_n:"{n} tasks finished",ev_waiting:"{app} is waiting for you",ev_error:"A task failed",ev_error_n:"{n} tasks failed",
-  foot:"Read-only · no model calls · no server · no telemetry",tomorrow:"tomorrow",noactivity:"no activity info",
-  months:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],min:"min",hr:"h",day:"d",lt1:"<1 min",open_path:"Open folder / log"}
+  reads:"{n} reads",writes:"{n} edits",searches:"{n} searches",commands:"{n} commands",steps:"Last {n} calls",alerts:"{n} alerts",
+  foot:"Local monitoring · no model calls · no telemetry",tomorrow:"tomorrow",noactivity:"no activity info",
+  months:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],min:"min",hr:"h",day:"d",lt1:"<1 min",
+  permission:"Review permission",once:"Allow once",deny:"Deny",confirm:"Confirm approval",resolved:"Decision sent",unavailable:"Could not verify the request. Check its status in Hermes.",
+  resume:"Resume command",resume_hint:"To resume in the project terminal",
+  hermes:"Open in Hermes",codex:"Open in Codex",output:"Open output",reply:"Last message",hide_reply:"Hide message",empty_reply:"No readable agent message yet.",failed:"Could not open this task or file. It may no longer be available."}
 };
 let L="tr", cfg={island_visible:true,maxH:620,maxW:400,lang:"tr",draggable:true}, S=null, st="hidden", token=0, pinned=false;
 const $=id=>document.getElementById(id);
@@ -193,7 +233,7 @@ async function applyRest(){ if(st==="panel"||st==="note") return;
 // ---------- durum boyama ----------
 function paintStatus(){
   if(!S) return; const s=S.summary||{}; document.documentElement.style.setProperty("--sc",COL[s.status||"grey"]);
-  let txt = s.error? t("n_err",{n:s.error}) : s.waiting? t("n_wait",{n:s.waiting}) : s.working? t("n_work",{n:s.working}) : t("calm");
+  let txt = s.error? t("n_err",{n:s.error}) : s.waiting? t("n_wait",{n:s.waiting}) : s.warnings?t("alerts",{n:s.warnings}):s.working? t("n_work",{n:s.working}) : t("calm");
   if($("miniT").textContent!==txt){ $("miniT").textContent=txt; if(st==="mini") go("mini"); }
   if(st==="panel") paintHeader(s);
 }
@@ -216,7 +256,12 @@ function buildPanel(){
   P.idle=group(P.cIdle); P.unknown=group(P.cUnknown); P.hErr=sec("errors");
   P.hQ=sec("queues"); P.bQ=h("div"); P.hK=sec("quotas"); P.bK=h("div","mini2"); P.hS=sec("sched"); P.bS=h("div","mini2");
   const foot=h("div","foot",t("foot")); foot.id="foot";
-  root.append(head,sec("waiting"),P.cWait,sec("active"),P.cAct,P.hErr,P.cError,P.unknown,sec("done"),P.cDone,P.hQ,P.bQ,P.hK,P.bK,P.hS,P.bS,P.idle,foot);
+  P.limit=5; P.onlyUnread=false;
+  P.filter=h("button","open-path");P.filter.onclick=()=>{P.onlyUnread=!P.onlyUnread;P.limit=5;refreshPanel()};
+  const controls=h("div","inbox-controls");controls.append(P.filter);
+  P.more=h("button","open-path more");P.more.onclick=()=>{P.limit+=10;refreshPanel()};
+  P.cWarn=card();P.hWarn=sec("attention");
+  root.append(head,sec("waiting"),P.cWait,P.hErr,P.cError,P.hWarn,P.cWarn,sec("active"),P.cAct,P.unknown,sec("done",controls),P.cDone,P.more,P.hQ,P.bQ,P.hK,P.bK,P.hS,P.bS,P.idle,foot);
   [...root.children].forEach((c,i)=>c.style.setProperty('--delay',(120+i*6)+'ms'));
   let lastH=null;
   new ResizeObserver(()=>{
@@ -238,41 +283,210 @@ function sync(container,items,mk,upd){
 function mkTask(){
   const r=h("details","row"), line=h("summary","task-line"), dot=h("span","dot"), main=h("div","main");
   const name=h("div","name"), meta=h("div","meta"), time=h("span","time");
-  const tech=h("div","tech"), info=h("div"), det=h("div","detail"), open=h("button","open-path");
-  open.type="button"; open.onclick=()=>api("open",r._id);
-  main.append(name,meta); line.append(dot,main,time); tech.append(info,det,open); r.append(line,tech);
-  r._r={line,dot,name,meta,time,info,det,open}; return r;
+  const tech=h("div","tech"), info=h("dl","facts"), det=h("div","detail"), actions=h("div","actions"), preview=h("div","preview");
+  preview.setAttribute("aria-live","polite");
+  const live=h("div","live"),family=h("div","family");
+  main.append(name,meta,live); line.append(dot,main,time); tech.append(det,info,family,actions,preview); r.append(line,tech);
+  r._r={line,dot,name,meta,time,info,det,actions,preview,live,family}; return r;
+}
+function showMessage(r,text){
+  const el=r._r.preview, head=h("header","",t("reply")), body=h("div","body");
+  const refresh=h("button","open-path",t("fresh"));
+  refresh.onclick=async()=>{
+    refresh.disabled=true;
+    const next=await api("open",r._id,"reply");
+    if(refresh.isConnected) showMessage(r,typeof next==="string"?next:t("failed"));
+  };
+  head.append(refresh);
+  let list=null, pre=null;
+  for(const line of (text||t("empty_reply")).split(/\r?\n/)){
+    if(line.trim().startsWith("```")){
+      if(pre) pre=null; else{pre=h("pre");body.append(pre)}
+      list=null;continue;
+    }
+    if(pre){pre.textContent+=line+"\n";continue}
+    if(!line.trim()){list=null;continue}
+    const bullet=/^\s*[-*+]\s+/.test(line), title=/^#{1,6}\s+/.test(line);
+    const part=h(bullet?"li":title?"h4":"p");
+    for(const span of line.replace(/^\s*(?:[-*+]|#{1,6})\s+/,"").split(/(\*\*[^*]+\*\*|`[^`]+`)/g)){
+      if(span.startsWith("**")&&span.endsWith("**")) part.append(h("strong","",span.slice(2,-2)));
+      else if(span.startsWith("`")&&span.endsWith("`")) part.append(h("code","",span.slice(1,-1)));
+      else part.append(span);
+    }
+    if(bullet){if(!list){list=h("ul");body.append(list)}list.append(part)}
+    else{list=null;body.append(part)}
+  }
+  el.replaceChildren(head,body);
+  if(body.scrollHeight>180){
+    body.classList.add("folded");const more=h("button","open-path more",t("more"));
+    more.onclick=()=>{more.textContent=t(body.classList.toggle("folded")?"more":"less")};
+    el.append(more);
+  }
+}
+function jumpTo(id){
+  if(!P||!id) return;
+  const item=S.tasks.find(i=>i.id===id); if(!item) return;
+  if(item.section==="done"){P.onlyUnread=false;P.limit=S.tasks.length;refreshPanel()}
+  if(item.section==="unknown") P.unknown.open=true;
+  if(item.section==="idle") P.idle.open=true;
+  const row=[...P.root.querySelectorAll(".row")].find(r=>r._id===id);
+  if(row){row.open=true;row.scrollIntoView({block:"nearest"});row._r.line.focus({preventScroll:true})}
+}
+function permissionCard(r,result){
+  const box=r._r.preview;
+  if(!result?.token||!result.text){box.textContent=t("unavailable");return}
+  const bar=h("div","actions");
+  const allow=h("button","open-path allow",t("once")),deny=h("button","open-path deny",t("deny"));
+  let armed=false;
+  async function send(choice){
+    if(choice==="once"&&!armed){
+      allow.textContent=t("confirm");armed=true;allow.disabled=true;
+      setTimeout(()=>{if(!deny.disabled) allow.disabled=false},500);
+      setTimeout(()=>{armed=false;allow.textContent=t("once")},6000);
+      return;
+    }
+    allow.disabled=deny.disabled=true;
+    const ok=await api("decide",r._id,result.token,choice);
+    if(bar.isConnected) box.textContent=t(ok===true?"resolved":"unavailable");
+  }
+  allow.onclick=()=>send("once");deny.onclick=()=>send("deny");
+  bar.append(deny,allow);
+  box.replaceChildren(h("header","",t("permission")),h("pre","",result.text),bar);
+}
+function updateActions(r,keys){
+  const x=r._r, signature=L+keys.join(",")+(r._t.receipt||"")+r._t.state;
+  if(x.signature===signature) return;
+  x.signature=signature;
+  x.preview.textContent="";
+  x.actions.replaceChildren(...keys.map(key=>{
+    const review=r._t.state==="waiting" && !keys.includes("permission") && ["hermes","codex"].includes(key);
+    const button=h("button","open-path",review?t("review"):t(key));
+    if(review) button.title=t(key);
+    button.type="button";
+    if(key==="reply") button.setAttribute("aria-expanded","false");
+    button.onclick=async()=>{
+      const reply=x.actions.querySelector("[aria-expanded]");
+      const hide=key==="reply" && reply.getAttribute("aria-expanded")==="true";
+      if(reply){reply.textContent=t("reply");reply.setAttribute("aria-expanded","false")}
+      x.preview.textContent="";
+      if(hide) return;
+      button.disabled=true;
+      const result=await api("open",r._id,key);
+      button.disabled=false;
+      if(!button.isConnected) return;
+      if(key==="permission") permissionCard(r,result);
+      else if(typeof result==="string" && key==="reply"){
+        showMessage(r,result);
+        button.textContent=t("hide_reply");button.setAttribute("aria-expanded","true");
+      }else if(typeof result==="string" && key==="resume"){
+        x.preview.textContent=t("resume_hint")+"\n"+result;
+      }else if(result!==true) x.preview.textContent=t("failed");
+      if(result && r._t.receipt && ["output","reply"].includes(key)){r._t.read=true;P.onlyUnread=false;refreshPanel()}
+    };
+    return button;
+  }));
+  if(r._t.receipt){
+    x.mark=h("button","open-path");
+    x.mark.onclick=async()=>{
+      const item=r._t, value=!item.read;
+      if(await api("read",item.id,item.receipt,value) && r._t.receipt===item.receipt){
+        r._t.read=value;refreshPanel();
+      }
+    };
+    x.actions.append(x.mark);
+  }
+}
+function familyTree(id,ancestors){
+  const tree=h("div","family");
+  for(const item of P.children.get(id)||[]){
+    if(ancestors.has(item.id)) continue;
+    const link=h("button","open-path",t("s_"+item.state)+" · "+item.title);
+    link.onclick=()=>jumpTo(item.id);tree.append(link);
+    const children=P.children.get(item.id);
+    if(children && ancestors.size<5){
+      const branch=h("details");branch.append(h("summary","",t("children",{n:children.length})),
+        familyTree(item.id,new Set([...ancestors,item.id])));
+      tree.append(branch);
+    }
+  }
+  return tree;
 }
 function updTask(r,it,mode){
   const x=r._r; r._t=it; r._mode=mode;
   x.dot.className="dot "+(it.state||"unknown"); x.name.textContent=it.title;
   x.det.textContent=(L==="tr"?it.detail_tr??it.detail:it.detail)||"";
   x.det.classList.toggle("hidden",!x.det.textContent);
-  x.open.textContent=t("open_path"); x.open.classList.toggle("hidden",!it.open_path);
+  updateActions(r,it.actions||[]);
+  r.classList.toggle("unread",!!it.receipt&&!it.read);
+  if(x.mark) x.mark.textContent=t(it.read?"unmark":"mark");
+  const parent=P.index.get(it.parent_id),children=P.children.get(it.id)||[];
+  const familyKey=parent||children.length?P.familyKey:"";
+  if(x.familyKey!==familyKey){
+    x.familyKey=familyKey;
+    x.family.replaceChildren();
+    if(parent){
+      const link=h("button","open-path",t("parent")+" · "+parent.title);
+      link.onclick=()=>jumpTo(parent.id);x.family.append(link);
+    }
+    if(children.length) x.family.append(familyTree(it.id,new Set([it.id])));
+  }
+  const tool=toolName(it.last_tool);
+  const progress=it.warning?t(it.warning):it.state==="working"?
+    [tool||x.det.textContent,it.tool_calls&&!children.length&&!parent?t("tools",{n:it.tool_calls}):""].filter(Boolean).join(" · "):"";
+  x.live.textContent=[progress,children.length?t("children",{n:children.length}):"",parent?"↳ "+parent.title.split(" · ")[0].slice(0,20):""].filter(Boolean).join(" · ");
+  x.live.classList.toggle("warn",!!it.warning);
   updTimes(r);
 }
+const toolLabels={
+  Bash:"Terminal",Edit:"Dosya düzenleme",Write:"Dosya yazma",Read:"Dosya okuma",Grep:"Metin arama",
+  exec_command:"Terminal",apply_patch:"Dosya düzenleme",web_run:"Web araması",
+  search_files:"Dosya arama",read_file:"Dosya okuma",write_file:"Dosya yazma",patch:"Dosya düzenleme",
+  execute_code:"Kod çalıştırma",terminal:"Terminal",web_search:"Web araması",delegate_task:"Görev devri"
+};
+function toolName(name){return L==="tr"&&Object.hasOwn(toolLabels,name)?toolLabels[name]:name}
 function updTimes(r){
   const it=r._t, x=r._r;
   const live=Math.max(0,nowS()-(S?.generated_at||nowS()));
   const last=ago(it.last_activity_at);
   x.meta.textContent=[it.app,last].filter(Boolean).join(" · ");
-  x.time.textContent=r._mode==="done"&&it.last_activity_at?hm(it.last_activity_at):
-    it.active_seconds!=null&&r._mode!=="idle"?fmtDur(it.active_seconds+(it.state==="working"?live:0)):"";
+  const active=it.active_seconds!=null?fmtDur(it.active_seconds+(it.state==="working"?live:0)):"";
+  x.time.textContent=r._mode==="done"&&it.last_activity_at?hm(it.last_activity_at):r._mode==="idle"?"":active;
   const running=["working","waiting","unknown"].includes(it.state);
-  const parts=[t("last")+": "+last,it.model,it.tool_calls?t("tools",{n:it.tool_calls}):"",
-    it.session_seconds!=null?t("session_t")+" "+fmtDur(it.session_seconds+(running?live:0)):""].filter(Boolean);
-  x.info.textContent=parts.join(" · ");
-  x.line.title=[it.title,...parts,x.det.textContent].filter(Boolean).join("\n");
+  const duration=[active?active+" "+t("active_t"):"",
+    it.session_seconds!=null?fmtDur(it.session_seconds+(running?live:0))+" "+t("session_t"):""].filter(Boolean).join(" · ");
+  const tool=toolName(it.last_tool);
+  const steps=Object.entries(it.steps||{}).filter(([,n])=>n).map(([name,n])=>t(name,{n})).join(" · ");
+  const facts=[[t("conversation"),it.conversation],[t("steps",{n:it.recent_count}),steps],[t("started_at"),it.started_at&&hm(it.started_at)],
+    [t("duration"),duration],["Model",it.model],[t("last_tool"),tool],
+    [L==="tr"?"Kullanım":"Usage",it.tool_calls?t("tools",{n:it.tool_calls}):""]].filter(([,v])=>v);
+  const key=JSON.stringify(facts);
+  if(x.key!==key){
+    x.key=key;
+    x.info.replaceChildren(...facts.flatMap(([k,v])=>[h("dt","",k),h("dd","",v)]));
+  }
+  x.line.title=it.title;
 }
 function setCard(c,items,mode,emptyKey){
   sync(c._rows,items,mkTask,(r,it)=>updTask(r,it,mode)); c._ph.textContent=items.length?"":t(emptyKey); c._ph.classList.toggle("hidden",items.length>0); }
 function refreshPanel(){
   if(!P||!S) return; const T=S.tasks||[];
-  const section=(key)=>T.filter(x=>x.section===key).sort((a,b)=>(b.last_activity_at||0)-(a.last_activity_at||0));
+  P.index=new Map(T.map(i=>[i.id,i]));P.children=new Map();
+  for(const item of T) if(item.parent_id && item.parent_id!==item.id){
+    if(!P.children.has(item.parent_id)) P.children.set(item.parent_id,[]);
+    P.children.get(item.parent_id).push(item);
+  }
+  P.familyKey=JSON.stringify([L,...T.filter(i=>i.parent_id||P.children.has(i.id)).map(i=>[i.id,i.parent_id,i.title,i.state])]);
+  const section=(key)=>T.filter(x=>(x.warning?"warn":x.section)===key).sort((a,b)=>(b.last_activity_at||0)-(a.last_activity_at||0));
   const wait=section("waiting"), act=section("working"), errors=section("error"), unknown=section("unknown");
-  const done=section("done").slice(0,5), idle=section("idle").slice(0,8);
+  const deliveries=section("done"),unread=deliveries.filter(i=>i.receipt&&!i.read);
+  const visible=P.onlyUnread?unread:deliveries;
+  const done=visible.slice(0,P.limit),idle=section("idle"),warn=section("warn");
+  P.filter.textContent=t("unread",{n:unread.length});P.filter.setAttribute("aria-pressed",String(P.onlyUnread));
+  P.more.textContent=t("more")+" ("+Math.max(0,visible.length-P.limit)+")";P.more.classList.toggle("hidden",visible.length<=P.limit);
+  P.hWarn.classList.toggle("hidden",!warn.length);P.cWarn.classList.toggle("hidden",!warn.length);
+  setCard(P.cWarn,warn,"warn","");
   setCard(P.cWait,wait,"wait","none_wait"); setCard(P.cAct,act,"act","none_act");
-  setCard(P.cDone,done,"done","none_done"); setCard(P.cIdle,idle,"idle","none_idle");
+  setCard(P.cDone,done,"done",P.onlyUnread?"no_unread":"none_done"); setCard(P.cIdle,idle,"idle","none_idle");
   setCard(P.cError,errors,"error",""); setCard(P.cUnknown,unknown,"unknown","");
   P.hErr.classList.toggle("hidden",!errors.length); P.cError.classList.toggle("hidden",!errors.length);
   P.unknown.classList.toggle("hidden",!unknown.length);
@@ -299,15 +513,16 @@ async function openPanel(){ if(st==="panel") return; if(!P) buildPanel(); refres
   setState('panel'); $('panel').scrollTop=0; await go('panel');
   if(st==='panel'){ P.shown=true; api('focus'); } }
 function closePanel(){ if(st!=="panel") return; toRest(); }
-let tickH=null; const startTick=()=>{ if(!tickH) tickH=setInterval(()=>{ if(P) [P.cWait,P.cAct,P.cDone,P.cIdle,P.cError,P.cUnknown].forEach(c=>[...c._rows.children].forEach(updTimes)); },1000) };
+let tickH=null; const startTick=()=>{ if(!tickH) tickH=setInterval(()=>{ if(P) [P.cWait,P.cAct,P.cDone,P.cIdle,P.cError,P.cUnknown,P.cWarn].forEach(c=>[...c._rows.children].forEach(updTimes)); },1000) };
 const stopTick=()=>{ clearInterval(tickH); tickH=null };
 
 // ---------- bildirim ----------
-let noteTimer=null;
+let noteTimer=null,noteTarget=null;
 async function notify(n){
   if(st==="panel") return;
-  const M={started:["▶","rgba(90,168,255,.16)","var(--blue)"],finished:["✓","rgba(61,220,132,.16)","var(--green)"],waiting:["!","rgba(255,179,64,.18)","var(--amber)"],error:["✕","rgba(255,93,108,.18)","var(--red)"]}[n.kind]; if(!M) return;
-  const many=n.count>1; const t1=n.kind==="waiting"?t("ev_waiting",{app:n.app}):many?t("ev_"+n.kind+"_n",{n:n.count}):t("ev_"+n.kind);
+  noteTarget=n.id;
+  const M={warning:["!","#ffb34028","var(--amber)"],started:["▶","rgba(90,168,255,.16)","var(--blue)"],finished:["✓","rgba(61,220,132,.16)","var(--green)"],waiting:["!","rgba(255,179,64,.18)","var(--amber)"],error:["✕","rgba(255,93,108,.18)","var(--red)"]}[n.kind]; if(!M) return;
+  const many=n.count>1; const t1=many?t("ev_"+n.kind+"_n",{n:n.count}):n.kind==="waiting"?t("ev_waiting",{app:n.app}):[t("ev_"+n.kind),n.app].filter(Boolean).join(" · ");
   const note=$("note"); note.textContent=""; const badge=h("div","badge",M[0]); badge.style.background=M[1]; badge.style.color=M[2];
   const tx=h("div","tx"); tx.append(h("div","t1",t1),h("div","t2",n.title||"")); note.append(badge,tx);
   const ns="http://www.w3.org/2000/svg", C=2*Math.PI*10, svg=document.createElementNS(ns,"svg"); svg.setAttribute("class","ring"); svg.setAttribute("viewBox","0 0 26 26");
@@ -338,7 +553,10 @@ async function endPointer(e,click){
   if(!drag || e.pointerId!==drag.id) return;
   const d=drag; drag=null;
   const moved=await d.started?await api("drag_end"):false;
-  if(click && !d.moved && !moved && (st==="mini"||st==="note")) openPanel();
+  if(click && !d.moved && !moved && (st==="mini"||st==="note")){
+    const target=st==="note"?noteTarget:null;
+    await openPanel();if(st==="panel") jumpTo(target);
+  }
 }
 island.addEventListener("pointerup",e=>endPointer(e,true));
 island.addEventListener("pointercancel",e=>endPointer(e,false));

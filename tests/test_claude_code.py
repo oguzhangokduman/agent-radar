@@ -55,3 +55,10 @@ def test_skips_system_noise_in_title(tmp_path):
 def test_empty_dir(tmp_path):
     assert claude_code.collect(tmp_path) == []
     assert claude_code.collect(tmp_path / "yok") == []
+
+
+def test_latest_request_skips_tool_output(tmp_path):
+    result = line(type="user", message={"content": [{"type": "tool_result", "content": "log"}]})
+    write_session(tmp_path, "a", [USER(90, "Ortak"), USER(40, "Testleri çalıştır"),
+                                  ASSIST_TOOL(10), result], age=2)
+    assert claude_code.collect(tmp_path)[0]["title"] == "Testleri çalıştır"

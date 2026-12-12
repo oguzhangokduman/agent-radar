@@ -6,7 +6,7 @@ import importlib
 KNOWN = ["pixel_queue"]
 
 
-def collect_queues(cfg_plugins: dict):
+def collect_queues(cfg_plugins: dict, tasks=()):
     """Etkin eklentilerden kuyruk kayitlari toplar. Bir eklenti cokerse digerleri etkilenmez."""
     out = []
     for name in KNOWN:
@@ -15,7 +15,7 @@ def collect_queues(cfg_plugins: dict):
             continue
         try:
             mod = importlib.import_module(f"{__name__}.{name}")
-            out += mod.collect(pc)
+            out += mod.collect(pc, tasks)
         except Exception:
             continue
     return out

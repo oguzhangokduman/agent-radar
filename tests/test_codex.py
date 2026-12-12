@@ -33,3 +33,11 @@ def test_codex_states(tmp_path):
     assert t["run"]["app"] == "Codex · proj" and t["run"]["model"] == "gpt-x"
     assert t["end"]["state"] == "done"
     assert t["old"]["state"] == "idle"
+
+
+def test_latest_task_without_attachment_metadata(tmp_path):
+    make(tmp_path, "run", [(60, "task_started")], age=20)
+    with next(tmp_path.rglob("*.jsonl")).open("a") as file:
+        file.write(json.dumps({"type": "event_msg", "payload": {"type": "user_message",
+                   "message": "# Files mentioned by the user:\nfile.png\n## My request:\n**Paneli düzelt**"}}))
+    assert codex.collect(tmp_path)[0]["title"] == "Paneli düzelt"

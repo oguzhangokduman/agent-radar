@@ -4,13 +4,13 @@ from __future__ import annotations
 import json
 import logging
 import logging.handlers
-import os
 import sys
 import threading
 import time
 from pathlib import Path
 
-from . import events, position as pos, winutil
+from . import events, navigation, position as pos, winutil
+from .activity import receipt
 from .placement import Placement
 from .config import APP_DIR, LOG_PATH, Config
 
@@ -57,7 +57,15 @@ class Api:
     def pin(self, v):           self._app.pinned = bool(v)
     def drag_begin(self):       return self._app.drag_begin()
     def drag_end(self):         return self._app.drag_end()
-    def open(self, task_id):    self._app.open_task(task_id)
+    def open(self, task_id, action):
+        return self._app.open_task(task_id, action)
+    def read(self, task_id, token, value):
+        return self._app.set_read(task_id, token, value)
+    def decide(self, task_id, token, choice):
+        task = next((t for t in (self._app.snapshot or {}).get("tasks", []) if t["id"] == task_id), None)
+        if choice not in ("once", "deny"):
+            return False
+        return navigation.hermes_permission(task, self._app.cfg.get("privacy"), choice, token)
     def set_lang(self, lang):   self._app.set_lang(lang)
     def log(self, msg):         log.warning("js: %s", msg)
 
@@ -80,7 +88,6 @@ class App(Placement):
         self.panel_opened = 0.0
         self.last_focus_close = 0.0
         self.snapshot = None
-        self.paths = {}
         self.quotas = None
         self.prev_tasks = None
 
@@ -94,13 +101,23 @@ class App(Placement):
     def focus(self):
         winutil.activate(self.hwnd)
 
-    def open_task(self, task_id):
-        p = self.paths.get(task_id)
-        if p and Path(p).exists():
-            try:
-                os.startfile(p)
-            except OSError as e:
-                log.warning("open failed %s: %s", p, e)
+    def open_task(self, task_id, action):
+        task = next((t for t in (self.snapshot or {}).get("tasks", []) if t["id"] == task_id), None)
+        result = navigation.perform(task, action, self.cfg.get("privacy"))
+        if result and action in ("reply", "output") and receipt(task):
+            self.set_read(task_id, receipt(task), True)
+        return result
+
+    def set_read(self, task_id, token, value):
+        task = next((t for t in (self.snapshot or {}).get("tasks", []) if t["id"] == task_id), None)
+        if not task or not token or token != receipt(task) or not isinstance(value, bool):
+            return False
+        with self.lock:
+            seen = [k for k in self.cfg.get("read_items", []) if k != token]
+            if value:
+                seen.append(token)
+            self.cfg.set("read_items", seen[-500:])
+        return True
 
     def set_lang(self, lang):
         self.cfg.set("lang", "en" if lang == "en" else "tr")
@@ -252,6 +269,8 @@ class App(Placement):
                 bits = [f"{sm['working']} {S['work']}"] if sm["working"] else []
                 bits += [f"{sm['waiting']} {S['wait']}"] if sm["waiting"] else []
                 bits += [f"{sm['error']} {S['err']}"] if sm["error"] else []
+                if sm.get("warnings"):
+                    bits.append(f"{sm['warnings']} " + ("uyarı" if self.cfg.get("lang") == "tr" else "alerts"))
                 self.icon.title = f"{TITLE}: " + (" · ".join(bits) or S["calm"])
         except Exception:
             log.exception("tray guncellenemedi")
@@ -270,12 +289,18 @@ class App(Placement):
             return
         from .collectors.hermes import activity_label
         from .snapshot import apply_privacy, partition_tasks
-        view = apply_privacy(snap) if self.cfg.get("privacy") else snap
+        private = self.cfg.get("privacy")
+        view = apply_privacy(snap) if private else snap
         groups = partition_tasks(view["tasks"], view["generated_at"])
+        seen = set(self.cfg.get("read_items", []))
         tasks = []
         for section, group in groups.items():
             for task in group:
-                row = dict(task, section=section)
+                row = dict(task, section=section, actions=navigation.actions(task, private))
+                if token := receipt(task):
+                    row.update(receipt=token, read=token in seen)
+                for key in ("open_path", "output_file", "transcript"):
+                    row.pop(key, None)
                 if row["id"].startswith("hermes:"):
                     row["detail_tr"] = activity_label(row["detail"], "tr", row["state"])
                 tasks.append(row)
@@ -283,16 +308,16 @@ class App(Placement):
 
     def loop(self):
         n = 0
+        notices = events.Notifications()
         while not self.stop.is_set():
             try:
                 snap = self.collect()
-                self.paths = {t["id"]: t["open_path"] for t in snap["tasks"] if t.get("open_path")}
                 evs = events.diff(self.prev_tasks, snap["tasks"])
                 self.prev_tasks = snap["tasks"]
                 self.snapshot = snap
                 self.push_update()
                 self.refresh_tray()
-                note = events.summarize(evs)
+                note = notices.next(evs, snap["tasks"], time.monotonic())
                 if self.demo and n == 2:
                     note = {"kind": "waiting", "count": 1, "title": "Ödeme sayfasındaki sepet hatasını düzelt", "app": "Claude Code", "model": ""}
                 if note and not self.cfg.get("muted"):
