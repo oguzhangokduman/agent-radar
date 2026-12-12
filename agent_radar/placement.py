@@ -20,6 +20,7 @@ class Placement:
         self.anchor_v = [0., 0.]
         self.drag_origin = None
         self.dragged = False
+        self.reduced_motion = False
         self.base = (20, 20)
         self.shape = [20., 20., 7.]
         self.goal = tuple(self.shape)
@@ -95,7 +96,7 @@ class Placement:
         if mode == 'manual' and self.valid_point(point):
             x, y = m.rect[0]+point[0]*s, m.rect[1]+point[1]*s
         self.anchor_goal = (x, y)
-        if snap or mode != 'follow' or self.hidden:
+        if snap or mode != 'follow' or self.hidden or self.reduced_motion:
             self.anchor[:] = self.anchor_goal
             self.anchor_v[:] = [0., 0.]
 
@@ -144,6 +145,8 @@ class Placement:
                 self.motion.wait(.15)
                 deadline = time.monotonic()
             self.motion.clear()
+            if self.stop.is_set():
+                break
             try:
                 now = time.monotonic()
                 with self.lock:
@@ -174,8 +177,9 @@ class Placement:
                 moving = False
                 log.exception('konum izleme')
 
-    def set_shape(self, state, w, h, radius):
+    def set_shape(self, state, w, h, radius, reduced=False):
         with self.lock:
+            self.reduced_motion = bool(reduced)
             new = (pos.clamp(float(w), 1, 400), pos.clamp(float(h), 1, 640),
                    pos.clamp(float(radius), 1, 32))
             if state == 'mini':
@@ -188,6 +192,8 @@ class Placement:
                 self.shape_start = tuple(self.shape)
                 self.shape_started = time.monotonic()
                 self.goal = new
+            if self.reduced_motion:
+                self.shape[:] = new
             if not self.drag_origin:
                 self.update_anchor()
             self.motion.set()

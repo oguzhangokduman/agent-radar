@@ -87,7 +87,8 @@ def morph_shape(start, goal, elapsed):
     u = clamp(elapsed / MORPH_SECONDS, 0., 1.)
     if u >= 1:
         return goal
-    eased = u * (.25 + .75 * u * (3 - 2*u))
+    # Fast takeoff with a soft landing: zero speed and acceleration at rest.
+    eased = 1 - (1-u)**4 * (1 + 4*u)
     return tuple(a + (b-a)*eased for a, b in zip(start, goal))
 
 

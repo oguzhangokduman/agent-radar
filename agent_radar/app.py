@@ -48,7 +48,8 @@ class Api:
         self._app = app
 
     def ready(self):            self._app.on_js_ready()
-    def shape(self, s, w, h, radius): self._app.set_shape(s, w, h, radius)
+    def shape(self, s, w, h, radius, reduced):
+        self._app.set_shape(s, w, h, radius, reduced)
     def wake(self):             self._app.wake()
     def rest(self):             self._app.rest()
     def state(self, s):         self._app.on_state(s)
@@ -167,6 +168,11 @@ class App(Placement):
     def quit(self):
         log.info("cikis istendi")
         self.stop.set()
+        # Finish any pending WinForms Invoke before disposing the native handle.
+        self.motion.set()
+        worker = getattr(self, 'placement_thread', None)
+        if worker and worker is not threading.current_thread():
+            worker.join(timeout=1)
         try:
             if self.icon:
                 self.icon.stop()
@@ -369,7 +375,8 @@ class App(Placement):
         with self.lock:
             self.refresh_displays()
         log.info('ekranlar: %s; konum: %s ekran=%s', self.displays, self.mode(), self.monitor.id)
-        threading.Thread(target=self.animate, name='placement', daemon=True).start()
+        self.placement_thread = threading.Thread(target=self.animate, name='placement', daemon=True)
+        self.placement_thread.start()
         self.native_ready.set()
         if not self.demo:
             from .collectors.quotas import QuotaStore

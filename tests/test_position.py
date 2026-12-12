@@ -59,6 +59,17 @@ def test_panel_shape_morph_never_undershoots_mini():
     assert 30 < frames[6][1] < 620
 
 
+def test_morph_lands_softly_and_can_reverse_mid_flight():
+    mini, panel = (125, 30, 15), (400, 640, 28)
+    for start, end in ((mini, panel), (panel, mini)):
+        mid = p.morph_shape(start, end, p.MORPH_SECONDS / 2)
+        assert p.morph_shape(mid, start, 0) == mid
+        assert p.morph_shape(mid, start, p.MORPH_SECONDS) == start
+        for hz in (60, 120):
+            last = p.morph_shape(start, end, p.MORPH_SECONDS - 1/hz)
+            assert abs(last[1] - end[1]) < 1
+
+
 def test_follow_top_and_right_taskbars_with_monitor_offset():
     m = (-1920, -1100, 0, -20)
     assert p.taskbar_bounds(m, 'top', (-1920, -1146, 0, -1098)) == m
