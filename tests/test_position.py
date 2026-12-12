@@ -51,6 +51,14 @@ def test_spring_keeps_intermediate_positions_and_settles():
     assert values[-1] == 1030 and velocity == 0
 
 
+def test_panel_shape_morph_never_undershoots_mini():
+    start, rest = (400, 620, 28), (120, 30, 15)
+    frames = [p.morph_shape(start, rest, i / 60) for i in range(26)]
+    assert frames[0] == start and frames[-1] == rest
+    assert all(rest[1] <= b[1] <= a[1] for a, b in zip(frames, frames[1:]))
+    assert 30 < frames[6][1] < 620
+
+
 def test_follow_top_and_right_taskbars_with_monitor_offset():
     m = (-1920, -1100, 0, -20)
     assert p.taskbar_bounds(m, 'top', (-1920, -1146, 0, -1098)) == m

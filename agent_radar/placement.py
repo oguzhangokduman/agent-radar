@@ -6,6 +6,7 @@ import time
 from . import position as pos, winutil as win
 
 log = logging.getLogger('agent_radar')
+FRAME_SECONDS = 1 / 60
 
 
 class Placement:
@@ -23,7 +24,8 @@ class Placement:
         self.shape = [20., 20., 7.]
         self.goal = tuple(self.shape)
         self.expand = self.goal[:2]
-        self.shape_v = [0., 0., 0.]
+        self.shape_start = self.goal
+        self.shape_started = 0.
         self.frame = self.region = None
         self.motion = threading.Event()
         self.native_ready = threading.Event()
@@ -108,27 +110,46 @@ class Placement:
         l, t, r, b = map(round, pos.expanded_rect(mini, size, bounds, tuple(v*s for v in self.expand)))
         region = (r-l, b-t, round(self.shape[2]*s*2))
         frame = (l, t, r-l, b-t)
-        if region != self.region:
-            win.round_region(self.hwnd, *region[:2], region[2]/2)
-            self.region = region
-        if frame != self.frame or win.window_rect(self.hwnd) != (l, t, r, b):
-            # WM_DPICHANGED may resize the WinForms window after a monitor hop.
-            win.place(self.hwnd, *frame, show=False)
-            self.frame = frame
+        resize = frame != self.frame or win.window_rect(self.hwnd) != (l, t, r, b)
+        clip = region != self.region
+        if not (resize or clip):
+            return
+
+        # Apply both changes in one dispatch on the HWND's owning thread.
+        # No JS call or viewport/layout round trip is needed to schedule a frame.
+        def commit():
+            if clip:
+                win.round_region(self.hwnd, *region[:2], region[2]/2)
+            if resize:
+                # WM_DPICHANGED may resize the WinForms window after a monitor hop.
+                win.place(self.hwnd, *frame, show=False)
+
+        from System import Action
+        self.window.native.Invoke(Action(commit))
+        self.region, self.frame = region, frame
 
     def animate(self):
         last = time.monotonic()
         next_bar, next_displays = 0., last + 3
         moving = False
+        deadline = last
         while not self.stop.is_set():
-            self.motion.wait(.016 if moving else .15)
+            if moving:
+                # Absolute deadline, not "16 ms plus window resize/repaint".
+                # On Windows, Python 3.11+ sleep uses a high-resolution timer.
+                delay = deadline - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+            else:
+                self.motion.wait(.15)
+                deadline = time.monotonic()
             self.motion.clear()
             try:
                 now = time.monotonic()
                 with self.lock:
                     dt, last = min(.033, now-last), now
                     changed = False
-                    if now >= next_displays and not self.drag_origin:
+                    if now >= next_displays and not moving and not self.drag_origin:
                         changed = self.refresh_displays()
                         next_displays = now + 3
                         next_bar = now + .15
@@ -137,15 +158,15 @@ class Placement:
                         next_bar = now + .15
                     if self.drag_origin:
                         self.drag_move()
-                    for values, goals, velocities in ((self.shape, self.goal, self.shape_v),
-                                                       (self.anchor, self.anchor_goal, self.anchor_v)):
-                        for i, goal in enumerate(goals):
-                            if values[i] != goal or velocities[i]:
-                                values[i], velocities[i] = pos.spring_step(values[i], goal, velocities[i], dt)
+                    if tuple(self.shape) != self.goal:
+                        self.shape[:] = pos.morph_shape(self.shape_start, self.goal, now-self.shape_started)
+                    for i, goal in enumerate(self.anchor_goal):
+                        if self.anchor[i] != goal or self.anchor_v[i]:
+                            self.anchor[i], self.anchor_v[i] = pos.spring_step(self.anchor[i], goal, self.anchor_v[i], dt)
                     self.apply_frame()
                     moving = not self.hidden and (self.drag_origin is not None or tuple(self.shape) != self.goal
-                                                  or tuple(self.anchor) != self.anchor_goal
-                                                  or any(self.shape_v) or any(self.anchor_v))
+                                                  or tuple(self.anchor) != self.anchor_goal or any(self.anchor_v))
+                deadline = max(deadline + FRAME_SECONDS, now)
                 if changed:
                     self.push_config()
                     self.refresh_tray(menu=True)
@@ -163,7 +184,10 @@ class Placement:
                 self.expand = tuple(max(a, b) for a, b in zip(self.goal[:2], self.shape[:2]))
             else:
                 self.expand = new[:2]
-            self.goal = new
+            if new != self.goal:
+                self.shape_start = tuple(self.shape)
+                self.shape_started = time.monotonic()
+                self.goal = new
             if not self.drag_origin:
                 self.update_anchor()
             self.motion.set()
@@ -176,7 +200,7 @@ class Placement:
                 return
             self.hidden = False
             self.shape[:] = self.goal = (20., 20., 7.)
-            self.shape_v[:] = [0., 0., 0.]
+            self.shape_start = self.goal
             self.expand = (20, 20)
             self.update_anchor(snap=True)
             self.apply_frame()

@@ -5,17 +5,31 @@ import logging
 
 from . import plugins
 from .collectors import antigravity, claude_code, claude_desktop, codex, cron, hermes
-from .common import DONE, ERROR, UNKNOWN, WAITING, WORKING, now_ts
+from .common import DONE, ERROR, IDLE, UNKNOWN, WAITING, WORKING, now_ts
 
 log = logging.getLogger("agent_radar")
 ERROR_RECENT = 1800
 
 
+def partition_tasks(tasks, now):
+    groups = {state: [] for state in (WORKING, WAITING, ERROR, DONE, UNKNOWN, IDLE)}
+    for task in tasks:
+        state = task.get("state", UNKNOWN)
+        if state == UNKNOWN:
+            section = UNKNOWN
+        elif task.get("kind") == "app":
+            section = IDLE
+        elif state == ERROR and now - (task.get("last_activity_at") or 0) >= ERROR_RECENT:
+            section = DONE
+        else:
+            section = state if state in groups else UNKNOWN
+        groups[section].append(task)
+    return groups
+
+
 def summarize_state(tasks, now):
-    t = [x for x in tasks if x.get("kind", "task") == "task"]
-    working = sum(1 for x in t if x["state"] == WORKING)
-    waiting = sum(1 for x in t if x["state"] == WAITING)
-    errors = sum(1 for x in t if x["state"] == ERROR and now - (x.get("last_activity_at") or 0) < ERROR_RECENT)
+    groups = partition_tasks(tasks, now)
+    working, waiting, errors = (len(groups[k]) for k in (WORKING, WAITING, ERROR))
     if errors:
         status = "red"
     elif waiting:
@@ -25,7 +39,7 @@ def summarize_state(tasks, now):
     else:
         status = "grey"
     return {"status": status, "working": working, "waiting": waiting, "error": errors,
-            "count": working + waiting + errors}
+            "count": working + waiting + errors, "unknown": len(groups[UNKNOWN])}
 
 
 def build_snapshot(cfg=None, quotas=None, now=None):
@@ -61,7 +75,7 @@ def build_snapshot(cfg=None, quotas=None, now=None):
 def apply_privacy(snap):
     """Gizlilik modu: gorev basliklarini gizler (kopya dondurur)."""
     s = dict(snap)
-    s["tasks"] = [dict(t, title=t["app"] if t.get("kind") == "app" else "•••", detail="")
+    s["tasks"] = [dict(t, title=t["app"] if t.get("kind") == "app" else "•••", detail="", tool_calls=0)
                   for t in snap["tasks"]]
     s["queues"] = [dict(q, running=[]) for q in snap.get("queues", [])]
     return s

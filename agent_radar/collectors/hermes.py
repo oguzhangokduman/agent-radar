@@ -10,12 +10,37 @@ from ..common import (DONE, ERROR, FRESH_SECONDS, IDLE, LOCALAPPDATA, STALE_SECO
                       existing_path, make_task, now_ts)
 
 DB_PATH = LOCALAPPDATA / "hermes" / "state.db"
-WORKING_RE = re.compile(r"tool running|receiving stream|starting new turn|terminal command|"
+WORKING_RE = re.compile(r"tool running|concurrent tools running|receiving stream|starting new turn|terminal command|"
                         r"delegate_task|executing|api call|thinking|streaming", re.I)
 WAITING_RE = re.compile(r"waiting for (user|approval|input)|approval|clarif|awaiting", re.I)
 TASK_RE = re.compile(r"##\s*G[öo]rev\s+([^\s:]+)\s*:\s*(.+)")
 SOURCE_LABEL = {"local": "Hermes Desktop", "cron": "Hermes (cron)", "oneshot": "Hermes (arka plan)",
                 "subagent": "Hermes (alt ajan)", "telegram": "Hermes (Telegram)"}
+
+
+ACTIVITY_LABELS = tuple((re.compile(pattern, re.I), label) for pattern, label in (
+    (r"receiving stream", "Yanıt alınıyor"),
+    (r"concurrent tools running", "Araçlar paralel çalışıyor"),
+    (r"terminal command", "Terminal komutu çalışıyor"),
+    (r"starting new turn", "Yeni tur başlıyor"),
+    (r"waiting for|approval|clarif|awaiting", "Yanıt veya onay bekleniyor"),
+    (r"tool running|executing", "Araç çalışıyor"),
+    (r"delegate_task", "Alt ajan çalışıyor"),
+    (r"thinking", "Düşünüyor"),
+    (r"process exited unexpectedly", "Süreç beklenmedik şekilde kapandı"),
+    (r"streaming|api call", "Yanıt bekleniyor"),
+))
+ELAPSED = re.compile(r"\((\d+)s elapsed\)", re.I)
+
+
+def activity_label(raw, lang, state=WORKING):
+    if lang != "tr" or not raw:
+        return raw
+    for pattern, label in ACTIVITY_LABELS:
+        if pattern.search(raw):
+            elapsed = ELAPSED.search(raw)
+            return f"{label} ({elapsed[1]} sn)" if elapsed else label
+    return {WAITING: "Yanıt veya onay bekleniyor", IDLE: "Boşta", ERROR: "Hata oluştu"}.get(state, "Çalışıyor")
 
 
 def _connect(path):
@@ -63,7 +88,7 @@ def classify(row, now):
         if re.search(r"error|fail|crash", reason, re.I):
             return ERROR, reason
         if "orphan" in reason:
-            return (UNKNOWN, "süreç beklenmedik şekilde kapandı") if now - ended < 1800 else (None, "")
+            return (UNKNOWN, "process exited unexpectedly") if now - ended < 1800 else (None, "")
         return DONE, ""
     if age > STALE_SECONDS:
         return IDLE, desc
@@ -71,7 +96,7 @@ def classify(row, now):
         return WAITING, desc
     if WORKING_RE.search(desc):
         return WORKING, desc
-    return UNKNOWN, desc or "etkinlik var, ne yaptığı bilinmiyor"
+    return UNKNOWN, desc
 
 
 def collect(db_path=None, now=None, with_active_time=True):
@@ -105,15 +130,14 @@ def collect(db_path=None, now=None, with_active_time=True):
             if with_active_time and (state in (WORKING, WAITING, UNKNOWN) or r["ended_at"]):
                 st = _stamps(conn, r["id"])
                 active = active_seconds_from_ts(st) if st else None
-            tools = r["tool_call_count"]
-            if tools and not detail.startswith("tool"):
-                detail = (detail + " · " if detail else "") + f"{tools} araç çağrısı"
-            out.append(make_task(
+            task = make_task(
                 id=f"hermes:{r['id']}", app=SOURCE_LABEL.get(r["source"], f"Hermes ({r['source']})"),
                 title=title, state=state, model=model, started_at=started,
                 last_activity_at=r["ended_at"] if r["ended_at"] and state in (DONE, ERROR) else last,
                 active_seconds=active, session_seconds=(end - started) if started else None,
-                detail=detail, open_path=existing_path(r["cwd"])))
+                detail=detail, open_path=existing_path(r["cwd"]))
+            task["tool_calls"] = r["tool_call_count"] or 0
+            out.append(task)
     finally:
         conn.close()
     return out

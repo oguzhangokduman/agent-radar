@@ -262,11 +262,18 @@ class App(Placement):
         snap = self.snapshot
         if not snap:
             return
-        view = snap
-        if self.cfg.get("privacy"):
-            from .snapshot import apply_privacy
-            view = apply_privacy(snap)
-        self.js(f"AR.update({json.dumps(view)})")
+        from .collectors.hermes import activity_label
+        from .snapshot import apply_privacy, partition_tasks
+        view = apply_privacy(snap) if self.cfg.get("privacy") else snap
+        groups = partition_tasks(view["tasks"], view["generated_at"])
+        tasks = []
+        for section, group in groups.items():
+            for task in group:
+                row = dict(task, section=section)
+                if row["id"].startswith("hermes:"):
+                    row["detail_tr"] = activity_label(row["detail"], "tr", row["state"])
+                tasks.append(row)
+        self.js(f"AR.update({json.dumps(dict(view, tasks=tasks))})")
 
     def loop(self):
         n = 0
@@ -311,6 +318,38 @@ class App(Placement):
                 log.exception("odak izleme")
 
     # ---------- baslangic ----------
+    def configure_native_window(self):
+        from System import Action
+        form = self.window.native
+
+        def apply(*_):
+            hwnd = form.Handle.ToInt64()
+            style = winutil.set_toolwindow(hwnd)
+            if hwnd != self.hwnd:
+                # WinForms can recreate its HWND; the region belongs to the old handle.
+                if self.region and not self.hidden:
+                    w, h, diameter = self.region
+                    winutil.round_region(hwnd, w, h, diameter / 2)
+                self.hwnd = hwnd
+                self.frame = None
+                self.motion.set()
+            log.info("pencere hwnd=%s visible=%s exstyle=0x%08x ShowInTaskbar=%s",
+                     hwnd, form.Visible, style, form.ShowInTaskbar)
+
+        def visible(*_):
+            if form.Visible:
+                apply()
+
+        def install():
+            # Avoid changing ShowInTaskbar: it can recreate the HWND while
+            # WebView2 is still initializing against that handle.
+            form.HandleCreated += apply
+            form.VisibleChanged += visible
+            apply()
+            winutil.conceal_region(self.hwnd)
+
+        form.Invoke(Action(install))
+
     def bootstrap(self):
         for _ in range(100):
             self.hwnd = winutil.find_window(TITLE, own=True)
@@ -319,8 +358,7 @@ class App(Placement):
             time.sleep(0.1)
         log.info("pencere hwnd=%s dpi_scale=%.2f", self.hwnd, winutil.dpi_scale(self.hwnd))
         if self.hwnd:
-            winutil.set_toolwindow(self.hwnd)
-            winutil.conceal_region(self.hwnd)
+            self.configure_native_window()
         with self.lock:
             self.refresh_displays()
         log.info('ekranlar: %s; konum: %s ekran=%s', self.displays, self.mode(), self.monitor.id)

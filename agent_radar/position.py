@@ -79,6 +79,18 @@ def expanded_rect(mini, size, bounds, target_size=None):
     return x, y, x+w, y+h
 
 
+MORPH_SECONDS = .30
+
+
+def morph_shape(start, goal, elapsed):
+    """Time-based, monotonic easing from the last painted shape to its target."""
+    u = clamp(elapsed / MORPH_SECONDS, 0., 1.)
+    if u >= 1:
+        return goal
+    eased = u * (.25 + .75 * u * (3 - 2*u))
+    return tuple(a + (b-a)*eased for a, b in zip(start, goal))
+
+
 def spring_step(value, goal, velocity, dt):
     """Damped spring, integrated in small steps even after a slow frame."""
     for _ in range(4):

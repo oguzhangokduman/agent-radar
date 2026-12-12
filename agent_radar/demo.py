@@ -12,7 +12,7 @@ def demo_snapshot(now=None):
         make_task(id="d1", app="Claude Code · web-store", title="Ödeme sayfasındaki sepet hatasını düzelt ve testleri çalıştır",
                   state="waiting", model="claude-sonnet", started_at=now - 42 * m, last_activity_at=now - 25,
                   active_seconds=31 * m, session_seconds=42 * m, detail="senden yanıt/onay istiyor"),
-        make_task(id="d2", app="Hermes (arka plan)", title="Araştırma · Rakip fiyat karşılaştırması",
+        make_task(id="hermes:d2", app="Hermes (arka plan)", title="Araştırma · Rakip fiyat karşılaştırması",
                   state="working", model="gpt-6-sol", started_at=now - 9 * m, last_activity_at=now - 6,
                   active_seconds=8 * m, session_seconds=9 * m, detail="tool running: web_search"),
         make_task(id="d3", app="Codex · mobile-app", title="Bildirim ayarları ekranını yeniden yaz",

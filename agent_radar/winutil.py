@@ -24,8 +24,13 @@ if user32:
     user32.SetForegroundWindow.argtypes = [_H]
     user32.GetWindowThreadProcessId.argtypes = [_H, ctypes.c_void_p]
     user32.GetDpiForWindow.argtypes = [_H]
-    user32.GetWindowLongW.argtypes = [_H, ctypes.c_int]
-    user32.SetWindowLongW.argtypes = [_H, ctypes.c_int, ctypes.c_long]
+    _user = ctypes.WinDLL("user32", use_last_error=True)
+    _get_long = getattr(_user, "GetWindowLongPtrW", _user.GetWindowLongW)
+    _set_long = getattr(_user, "SetWindowLongPtrW", _user.SetWindowLongW)
+    _get_long.argtypes = [_H, ctypes.c_int]
+    _get_long.restype = ctypes.c_ssize_t
+    _set_long.argtypes = [_H, ctypes.c_int, ctypes.c_ssize_t]
+    _set_long.restype = ctypes.c_ssize_t
     user32.GetMonitorInfoW.argtypes = [_H, ctypes.c_void_p]
     user32.GetWindowRect.argtypes = [_H, ctypes.POINTER(wt.RECT)]
     user32.IsWindowVisible.argtypes = [_H]
@@ -47,6 +52,7 @@ if user32:
 
 SPI_GETWORKAREA = 48
 SWP_NOACTIVATE, SWP_SHOWWINDOW, SWP_NOZORDER = 0x10, 0x40, 0x4
+SWP_NOSIZE, SWP_NOMOVE, SWP_FRAMECHANGED = 0x1, 0x2, 0x20
 HWND_TOPMOST = -1
 SW_HIDE, SW_SHOWNA = 0, 8
 GWL_EXSTYLE = -20
@@ -233,9 +239,26 @@ def cursor_pos():
     return p.x, p.y
 
 
+def extended_style(hwnd):
+    ctypes.set_last_error(0)
+    style = _get_long(hwnd, GWL_EXSTYLE)
+    if not style and ctypes.get_last_error():
+        raise ctypes.WinError(ctypes.get_last_error())
+    return style
+
+
 def set_toolwindow(hwnd):
-    ex = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW)
+    ex = extended_style(hwnd)
+    tool = (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+    if ex != tool:
+        ctypes.set_last_error(0)
+        old = _set_long(hwnd, GWL_EXSTYLE, tool)
+        if not old and ctypes.get_last_error():
+            raise ctypes.WinError(ctypes.get_last_error())
+        flags = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+        if not user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, flags):
+            raise ctypes.WinError()
+    return extended_style(hwnd)
 
 
 def place(hwnd, left, top, w, h, show=True):
