@@ -26,9 +26,10 @@ async def review(client, sid, choice=None, token=None):
             continue
         key = hashlib.sha256(raw.encode()).hexdigest()
         if choice is None:
-            return {"token": key, "text": json.dumps({k: item[k] for k in ("description", "command", "edit")
-                                                      if item.get(k)}, ensure_ascii=False, indent=2)}
-        if token == key and choice in ("once", "deny"):
+            return {"token": key, "always": "always" in item["choices"],
+                    "text": json.dumps({k: item[k] for k in ("description", "command", "edit")
+                                        if item.get(k)}, ensure_ascii=False, indent=2)}
+        if token == key and (choice in ("once", "deny") or (choice == "always" and "always" in item["choices"])):
             result = await client.rpc("approval.respond", choice=choice, _timeout=5, **params)
             return result.get("status") == "resolved" and result.get("prompt_id") == item["prompt_id"]
     return False

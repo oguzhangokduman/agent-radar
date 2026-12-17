@@ -33,6 +33,51 @@
   .note .t1,.note .t2{overflow:hidden;text-overflow:ellipsis}
   .note .t1{font-size:13px;font-weight:600}.note .t2{font-size:12px;color:var(--mut)}
   .note .ring{margin-left:auto;width:26px;height:26px;flex:none}
+  .island[data-s="hello"] .hello{opacity:1;pointer-events:auto;transition:opacity .48s ease .25s}
+  .island[data-s="hello"] .hello.leaving{opacity:0;transition:opacity .32s ease}
+  .hello{width:min(252px,var(--panel-width));height:68px;display:flex;align-items:center;gap:12px;
+    padding:0 18px 0 13px;border-radius:34px;cursor:pointer;background:#000;box-shadow:inset 0 0 0 1px #ffffff16}
+  .hello .ask-orb:before{animation:none}
+  .hello-copy{min-width:0;display:grid;gap:1px;white-space:nowrap}
+  .hello-copy strong,.hello-copy small{overflow:hidden;text-overflow:ellipsis}
+  .island[data-s="ask"] .ask{opacity:1;pointer-events:auto;transition:opacity .17s ease .115s}
+  .ask{width:min(362px,var(--panel-width));height:max-content;bottom:auto;padding:13px 15px;
+       background:#000;border-radius:36px;box-shadow:inset 0 0 0 1px #ffffff16;color:#fff}
+  .ask button{border:none;font-family:inherit;cursor:pointer;transition:filter .16s,transform .18s}
+  .ask button:focus-visible{outline:2px solid #9ad2ff;outline-offset:2px}
+  .ask button:hover{filter:brightness(1.15)}
+  .ask button:active{transform:scale(.9)}
+  .ask button:disabled{opacity:.65;cursor:default}
+  .ask-top,.ask-actions,.ask-lead{display:flex;align-items:center;gap:10px}
+  .ask-lead{flex:1;min-width:0;background:none;color:inherit;text-align:left;border-radius:22px}
+  .ask-lead:active{transform:scale(.98)!important}
+  .ask-copy{min-width:0;display:grid;gap:1px}
+  .ask-copy span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .ask-source{font-size:12.5px;color:#a4a4aa;font-weight:500}
+  .ask-question{font-size:16px;font-weight:600;letter-spacing:-.32px;line-height:1.3}
+  .ask-orb{position:relative;flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
+    background:radial-gradient(circle at 34% 12%,#c3fdff,#63cfff 16%,#1c71f5 43%,#3841dd 66%,#7d48fb 90%);
+    box-shadow:inset 0 1px 2px #ffffff78,inset 0 -4px 8px #1d036e59,0 0 14px #3080ff26}
+  .ask-orb:before{content:"";position:absolute;inset:1px;border-radius:50%;background:radial-gradient(ellipse at 80% 80%,#ef91ffad,transparent 50%),radial-gradient(ellipse at 12% 62%,#00f4ff88,transparent 43%);animation:orbit 5s linear infinite}
+  @keyframes orbit{to{transform:rotate(360deg)}}
+  .ask-orb svg{position:relative;width:26px;height:26px;filter:drop-shadow(0 1px 2px #00317855)}
+  .ask-actions button{height:46px;width:46px;border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:inset 0 1px 1px #ffffff22}
+  .ask-actions svg{width:24px;height:24px}
+  .ask .reject{background:#ff3b30}.ask .approve{background:#30d158}
+  .ask .approve.armed{box-shadow:0 0 0 2px #000,0 0 0 4px #30d15882}
+  .ask-extra{margin:12px 5px 3px;line-height:1.45;color:#d6d6dc;font-size:13px;overflow-wrap:anywhere}
+  .ask-extra pre{margin-top:9px;border-radius:13px;padding:11px;background:#1c1c1e;font:12px/1.5 Consolas,monospace;
+    white-space:pre-wrap;overflow-wrap:anywhere;max-height:190px;overflow-y:auto;user-select:text;scrollbar-width:none}
+  .ask-foot{margin-top:10px;display:flex;align-items:center;justify-content:space-between;color:#98989f;font-size:12px}
+  .ask .skip{background:#202023;border-radius:16px;color:#eee;font-size:12px;padding:6px 11px}
+  .ask-foot-actions{display:flex;gap:8px}
+  .ask .always{background:#30d158;color:#fff;border-radius:16px;font-size:12px;font-weight:600;padding:6px 11px;box-shadow:inset 0 1px 1px #ffffff22}
+  .ask .always.armed{box-shadow:0 0 0 2px #000,0 0 0 4px #30d15882}
+  .ask-scope{display:block;margin-top:9px;color:#98989f;font-size:11.5px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-line}
+  .island[data-s="ask"] .ask-top{animation:reveal .26s ease .14s backwards}
+  .island[data-s="ask"] .ask-actions button{animation:pop .34s cubic-bezier(.2,.94,.3,1.32) .17s backwards}
+  .island[data-s="ask"] .ask-actions .approve{animation-delay:.21s}
+  @keyframes pop{from{opacity:0;transform:scale(.64)}}
   .panel{width:var(--panel-width);padding:14px 16px 12px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
   ::-webkit-resizer{display:none;background:transparent}
   .panel::-webkit-scrollbar{display:none;width:0}
@@ -137,6 +182,16 @@
 <div class="island" id="island" data-s="hidden">
   <div class="layer mini" id="mini"><span class="d"></span><span class="t" id="miniT"></span></div>
   <div class="layer note" id="note"></div>
+  <div class="layer hello" id="hello" role="status">
+    <div class="ask-orb" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.75" stroke-linecap="round">
+        <path d="M21.7 9.5A10 10 0 1 1 14.5 2.3M17.9 11A6 6 0 1 1 13 6.1M12 12l8-8"/>
+        <circle cx="12" cy="12" r="1.4" fill="white"/>
+      </svg>
+    </div>
+    <div class="hello-copy"><small class="ask-source">Agent Radar</small><strong class="ask-question" id="helloTitle"></strong></div>
+  </div>
+  <section class="layer ask" id="ask" role="dialog" aria-labelledby="ask-title" inert></section>
   <div class="layer panel" id="panel"></div>
 </div>
 <div class="mini measure" id="measure"><span class="d"></span><span class="t" id="measureT"></span></div>
@@ -156,7 +211,7 @@ const I18N={
   reads:"{n} okuma",writes:"{n} düzenleme",searches:"{n} arama",commands:"{n} komut",steps:"Son {n} işlem",alerts:"{n} uyarı",
   foot:"Yerel takip · model çağırmaz · telemetri yok",tomorrow:"yarın",noactivity:"etkinlik bilgisi yok",
   months:["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"],min:"dk",hr:"sa",day:"g",lt1:"<1 dk",
-  permission:"İzin isteğini gör",once:"Bir kez onayla",deny:"Reddet",confirm:"Onayı doğrula",resolved:"Karar iletildi",unavailable:"İstek doğrulanamadı. Güncel durumu Hermes’te kontrol et.",
+  permission:"İzin isteğini gör",once:"Bir kez onayla",always:"Her zaman izin ver",deny:"Reddet",confirm:"Onayı doğrula",resolved:"Karar iletildi",unavailable:"İstek doğrulanamadı. Güncel durumu Hermes’te kontrol et.",
   resume:"Devam komutu",resume_hint:"Proje terminalinde bu oturuma dönmek için",
   hermes:"Hermes’te aç",codex:"Codex’te aç",output:"Çıktıyı aç",reply:"Son mesaj",hide_reply:"Mesajı gizle",empty_reply:"Henüz okunabilir bir ajan mesajı yok.",failed:"Açılamadı. Görev veya dosya artık erişilebilir olmayabilir."},
  en:{app:"Agent Radar",waiting:"Waiting for you",active:"Active tasks",unknown:"Unknown status",errors:"Errors",tools:"{n} tool calls",done:"Inbox",queues:"Queues",quotas:"Quotas · used",
@@ -171,7 +226,7 @@ const I18N={
   reads:"{n} reads",writes:"{n} edits",searches:"{n} searches",commands:"{n} commands",steps:"Last {n} calls",alerts:"{n} alerts",
   foot:"Local monitoring · no model calls · no telemetry",tomorrow:"tomorrow",noactivity:"no activity info",
   months:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],min:"min",hr:"h",day:"d",lt1:"<1 min",
-  permission:"Review permission",once:"Allow once",deny:"Deny",confirm:"Confirm approval",resolved:"Decision sent",unavailable:"Could not verify the request. Check its status in Hermes.",
+  permission:"Review permission",once:"Allow once",always:"Always allow",deny:"Deny",confirm:"Confirm approval",resolved:"Decision sent",unavailable:"Could not verify the request. Check its status in Hermes.",
   resume:"Resume command",resume_hint:"To resume in the project terminal",
   hermes:"Open in Hermes",codex:"Open in Codex",output:"Open output",reply:"Last message",hide_reply:"Hide message",empty_reply:"No readable agent message yet.",failed:"Could not open this task or file. It may no longer be available."}
 };
@@ -198,7 +253,11 @@ function whenLabel(ts){ if(!ts) return ""; const d=new Date(ts*1000), n=new Date
 // ---------- Native spring: the HWND and its rounded clip share each frame ----------
 const island=$("island");
 function miniShape(){ $("measureT").textContent=$("miniT").textContent; return {w:Math.ceil($("measure").getBoundingClientRect().width)+2,h:30,r:15}; }
-function shapeOf(to){ return to==="mini"?miniShape():to==="panel"?{w:cfg.maxW,h:panelHeight(),r:28}:SH[to]; }
+function shapeOf(to){
+  if(to==="hello") return {w:252,h:68,r:34};
+  if(to==="ask") return {w:$("ask").offsetWidth,h:$("ask").offsetHeight,r:36};
+  return to==="mini"?miniShape():to==="panel"?{w:cfg.maxW,h:panelHeight(),r:28}:SH[to];
+}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 reduced.onchange=()=>{if(['mini','panel','note'].includes(st)) go(st)};
 async function go(to){
@@ -211,7 +270,8 @@ async function go(to){
   }
 }
 function setState(s){ st=s; island.dataset.s=s; island.classList.toggle("visible",s!=="hidden");
-  document.documentElement.classList.toggle("paused",!(s==="panel"||s==="note"));
+  document.documentElement.classList.toggle("paused",!["panel","note","ask","hello"].includes(s));
+  $('ask').inert=s!=='ask';
   $('panel').inert=s!=='panel';
   if(s!=='panel' && P) P.shown=false;
   api("state",s); if(s==="panel") startTick(); else stopTick(); }
@@ -219,7 +279,7 @@ const restState=()=>cfg.island_visible?"mini":"hidden";
 function toRest(){ if(restState()==="mini"){ setState("mini"); go("mini"); }
   else { setState("closing"); go("icon"); } }
 // icon kisaltmasi: SH.icon
-async function applyRest(){ if(st==="panel"||st==="note") return;
+async function applyRest(){ if(st==="panel"||st==="note"||st==="ask") return;
   if(cfg.island_visible){
     if(st==='hidden' || st==='closing'){
       const my=++token;
@@ -231,6 +291,23 @@ async function applyRest(){ if(st==="panel"||st==="note") return;
   else if(st==="mini"){ toRest(); } }
 
 // ---------- durum boyama ----------
+async function start(greeting){
+  if(!greeting||!cfg.island_visible||st!=="hidden") return applyRest();
+  const tr=L==="tr", name=greeting.name?" "+greeting.name:"";
+  $("helloTitle").textContent=greeting.restarted?(tr?"Yeniden buradayım!":"I'm back!"):(tr?"Merhaba":"Hello")+name+"!";
+  $("hello").classList.remove("leaving");
+  const my=++token;
+  await api("wake");
+  if(my!==token||st!=="hidden"||pendingAsk) return;
+  if(!cfg.island_visible) return toRest();
+  setState("hello");go("hello");
+  setTimeout(()=>{
+    if(st!=="hello") return;
+    $("hello").classList.add("leaving");
+    setTimeout(()=>{if(st==="hello")toRest()},reduced.matches?0:320);
+  },5200);
+}
+$("hello").onclick=()=>openPanel();
 function paintStatus(){
   if(!S) return; const s=S.summary||{}; document.documentElement.style.setProperty("--sc",COL[s.status||"grey"]);
   let txt = s.error? t("n_err",{n:s.error}) : s.waiting? t("n_wait",{n:s.waiting}) : s.warnings?t("alerts",{n:s.warnings}):s.working? t("n_work",{n:s.working}) : t("calm");
@@ -509,7 +586,7 @@ function refreshPanel(){
   paintHeader(S.summary||{});
 }
 function panelHeight(){ let n=480; if(P&&P.root){ n=P.root.offsetHeight+34; } return Math.min(Math.max(220,n),cfg.maxH); }
-async function openPanel(){ if(st==="panel") return; if(!P) buildPanel(); refreshPanel(); P.shown=false;
+async function openPanel(){ if(st==="panel"||pendingAsk) return; if(!P) buildPanel(); refreshPanel(); P.shown=false;
   setState('panel'); $('panel').scrollTop=0; await go('panel');
   if(st==='panel'){ P.shown=true; api('focus'); } }
 function closePanel(){ if(st!=="panel") return; toRest(); }
@@ -519,7 +596,7 @@ const stopTick=()=>{ clearInterval(tickH); tickH=null };
 // ---------- bildirim ----------
 let noteTimer=null,noteTarget=null;
 async function notify(n){
-  if(st==="panel") return;
+  if(st==="panel"||pendingAsk) return;
   noteTarget=n.id;
   const M={warning:["!","#ffb34028","var(--amber)"],started:["▶","rgba(90,168,255,.16)","var(--blue)"],finished:["✓","rgba(61,220,132,.16)","var(--green)"],waiting:["!","rgba(255,179,64,.18)","var(--amber)"],error:["✕","rgba(255,93,108,.18)","var(--red)"]}[n.kind]; if(!M) return;
   const many=n.count>1; const t1=many?t("ev_"+n.kind+"_n",{n:n.count}):n.kind==="waiting"?t("ev_waiting",{app:n.app}):[t("ev_"+n.kind),n.app].filter(Boolean).join(" · ");
@@ -530,12 +607,104 @@ async function notify(n){
   const c2=document.createElementNS(ns,"circle"); [["cx",13],["cy",13],["r",10],["stroke",M[2]],["stroke-width",3],["fill","none"],["stroke-linecap","round"],["transform","rotate(-90 13 13)"],["stroke-dasharray",C]].forEach(([k,v])=>c2.setAttribute(k,v));
   svg.append(c1,c2); note.appendChild(svg);
   if(st==="hidden") await api("wake");
-  if(st==='panel' || !svg.isConnected) return;
+  if(st==='panel' || pendingAsk || !svg.isConnected) return;
   setState("note"); go("note");
   const duration=['waiting','error'].includes(n.kind)?6000:3200;
   c2.setAttribute('stroke-dashoffset',0);
   if(!reduced.matches) c2.animate([{strokeDashoffset:'0px'},{strokeDashoffset:C+'px'}],{duration,fill:'forwards'});
   clearTimeout(noteTimer); noteTimer=setTimeout(()=>{ if(st==="note") toRest(); },duration);
+}
+
+// ---------- izin adası ----------
+let pendingAsk=null;
+function dismissAsk(key){
+  const a=pendingAsk;
+  if(!a||key!==a.key) return;
+  clearInterval(a.timer);pendingAsk=null;
+  if(a.panel){
+    refreshPanel();setState("panel");go("panel");P.shown=true;
+  }else toRest();
+  setTimeout(()=>{if(!pendingAsk)$("ask").replaceChildren()},180);
+}
+async function ask(req){
+  if(pendingAsk) return;
+  clearTimeout(noteTimer);
+  const a=pendingAsk={key:req.key,panel:st==="panel",until:performance.now()+req.seconds*1000};
+  const box=$("ask"), tr=L==="tr", args=req.detail.tool_input||{};
+  const test=req.tool==="Radar.Test"&&req.detail.session_id==="TEST";
+  const top=h("div","ask-top"),lead=h("button","ask-lead"),copy=h("span","ask-copy");
+  const svg=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
+  const orb=h("span","ask-orb");orb.innerHTML=svg("m4 6 6 6-6 6m9 0h7");
+  const source=h("span","ask-source",req.source+" · "+(test?(tr?"Deneme":"Test"):(tr?"İzin isteği":"Permission")));
+  const question=test?(tr?"Devam edeyim mi?":"Shall I continue?"):(tr?req.tool+" izni":"Allow "+req.tool+"?");
+  const title=h("span","ask-question",question);title.id="ask-title";
+  copy.append(source,title);lead.append(orb,copy);
+  const bar=h("div","ask-actions"),deny=h("button","reject"),allow=h("button","approve");
+  deny.innerHTML=svg("M6 6l12 12M18 6 6 18");allow.innerHTML=svg("m4 12 5 5L20 6");
+  function label(button,text){button.title=text;button.setAttribute("aria-label",text)}
+  label(deny,t("deny"));label(allow,t("once"));
+  bar.append(deny,allow);top.append(lead,bar);
+  const extra=h("div","ask-extra hidden"),foot=h("div","ask-foot"),seconds=h("span");
+  const close=h("button","skip",tr?"Uygulamada sor":"Decide in app");
+  if(test) extra.append(h("div","",tr?"Bu sadece bir deneme. Hiçbir işlem yapılmayacak.":"Test only. No action will run."));
+  else{
+    const info=h("pre");
+    const lines=[req.tool,req.detail.cwd,req.detail.session_id].filter(Boolean);
+    const labels=tr?{command:"Komut",file_path:"Dosya",description:"Açıklama",edit:"Değişiklik"}:{};
+    for(const [name,value] of Object.entries(args)){
+      const key=Object.hasOwn(labels,name)?labels[name]:name;
+      lines.push("\n"+key+"\n"+(typeof value==="string"?value:JSON.stringify(value,null,2)));
+    }
+    info.textContent=lines.join("\n");extra.append(info);
+  }
+  let always=null;
+  if(Array.isArray(req.always)&&req.always.length){
+    const where=tr?{session:"bu oturum",localSettings:"bu proje (yerel)",projectSettings:"bu proje",userSettings:"tüm projeler",permanent:"kalıcı"}
+                  :{session:"this session",localSettings:"this project (local)",projectSettings:"this project",userSettings:"all projects",permanent:"permanent"};
+    const what=x=>x==="mode:acceptEdits"?(tr?"Tüm düzenlemeler":"All edits"):x.startsWith("dir:")?(tr?"Klasör: ":"Folder: ")+x.slice(4):x;
+    always=h("button","always",t("always"));
+    const scope=h("small","ask-scope",(tr?"Her zaman: ":"Always: ")+req.always.map(([x,w])=>(x?what(x)+" · ":"")+(where[w]||w)).join("\n"));
+    extra.append(scope);
+  }
+  const buttons=h("div","ask-foot-actions");buttons.append(close);if(always)buttons.append(always);
+  foot.append(seconds,buttons);extra.append(foot);box.replaceChildren(top,extra);
+  function showDetails(open){
+    extra.classList.toggle("hidden",!open);
+    lead.setAttribute("aria-expanded",String(open));go("ask");
+  }
+  lead.title=tr?"Ayrıntılar":"Details";lead.setAttribute("aria-expanded","false");
+  lead.onclick=()=>{if(!a.armed)showDetails(extra.classList.contains("hidden"))};
+  a.finish=async choice=>{
+    if(pendingAsk!==a||a.sent) return;
+    a.sent=true;allow.disabled=deny.disabled=close.disabled=true;if(always)always.disabled=true;
+    const ok=await api("answer",a.key,choice);
+    if(!ok && pendingAsk===a) dismissAsk(a.key);
+  };
+  close.onclick=()=>a.finish("skip");deny.onclick=()=>a.finish("deny");
+  if(always) always.onclick=()=>{
+    if(a.alwaysArmed){a.finish("always");return}
+    a.alwaysArmed=true;always.textContent=t("confirm");always.classList.add("armed");always.disabled=true;
+    setTimeout(()=>{if(!a.sent)always.disabled=false},500);
+    setTimeout(()=>{a.alwaysArmed=false;always.textContent=t("always");always.classList.remove("armed")},6000);
+  };
+  allow.onclick=()=>{
+    if(a.armed){a.finish("allow");return}
+    a.armed=true;
+    if(!test||always) showDetails(true);
+    title.textContent=t("confirm");label(allow,t("confirm"));allow.classList.add("armed");allow.disabled=true;
+    setTimeout(()=>{if(!a.sent)allow.disabled=false},500);
+    setTimeout(()=>{a.armed=false;title.textContent=question;label(allow,t("once"));allow.classList.remove("armed")},6000);
+  };
+  if(st==="hidden") await api("wake");
+  if(pendingAsk!==a)return;
+  setState("ask");go("ask");
+  const tick=()=>{
+    const left=Math.max(0,(a.until-performance.now())/1000);
+    seconds.textContent=Math.ceil(left)+(tr?" sn kaldı":"s left");
+
+    if(!left) a.finish("skip");
+  };
+  a.timer=setInterval(tick,250);tick();
 }
 
 // ---------- surukleme / tikla ----------
@@ -561,16 +730,16 @@ async function endPointer(e,click){
 island.addEventListener("pointerup",e=>endPointer(e,true));
 island.addEventListener("pointercancel",e=>endPointer(e,false));
 island.addEventListener("lostpointercapture",e=>endPointer(e,false));
-addEventListener("keydown",e=>{ if(e.key==="Escape") closePanel(); });
+addEventListener("keydown",e=>{ if(e.key==="Escape"){if(pendingAsk)pendingAsk.finish("skip");else closePanel()} });
 
 // ---------- Python -> JS koprusu ----------
 window.AR={
   update(snap){ S=snap; paintStatus(); if(st==="panel") refreshPanel(); },
   config(c){ const wasVisible=cfg.island_visible, oldW=cfg.maxW, oldH=cfg.maxH; cfg={...cfg,...c}; document.documentElement.style.setProperty("--panel-width",cfg.maxW+"px"); if(c.lang&&c.lang!==L){L=c.lang;applyLang()} if(c.island_visible!==undefined&&c.island_visible!==wasVisible) applyRest(); if((oldW!==cfg.maxW||oldH!==cfg.maxH)&&(st==="panel"||st==="note")) go(st); },
-  notify,
+  notify,ask,dismissAsk,
   toggle(){ st==="panel"?closePanel():openPanel(); },
   closePanel,
-  start(){ applyRest(); },
+  start,
   state(){ return st; }
 };
 window.addEventListener("pywebviewready",()=>{ api("ready"); });

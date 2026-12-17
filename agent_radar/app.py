@@ -1,6 +1,7 @@
 """Tray uygulamasi: pywebview (cercevesiz, seffaf) + pystray + arka plan toplayicilar."""
 from __future__ import annotations
 
+import getpass
 import json
 import logging
 import logging.handlers
@@ -11,6 +12,7 @@ from pathlib import Path
 
 from . import events, navigation, position as pos, winutil
 from .activity import receipt
+from .island_requests import IslandRequests
 from .placement import Placement
 from .config import APP_DIR, LOG_PATH, Config
 
@@ -61,6 +63,8 @@ class Api:
         return self._app.open_task(task_id, action)
     def read(self, task_id, token, value):
         return self._app.set_read(task_id, token, value)
+    def answer(self, key, choice):
+        return self._app.requests.answer(key, choice)
     def decide(self, task_id, token, choice):
         task = next((t for t in (self._app.snapshot or {}).get("tasks", []) if t["id"] == task_id), None)
         if choice not in ("once", "deny"):
@@ -90,6 +94,9 @@ class App(Placement):
         self.snapshot = None
         self.quotas = None
         self.prev_tasks = None
+        self.requests = IslandRequests(self)
+        self.quit_signal = None
+        self.restarted = False
 
     def on_state(self, state):
         self.js_state = state
@@ -146,7 +153,14 @@ class App(Placement):
         self.ready.set()
         self.push_config()
         self.push_update()
-        self.js("AR.start()")
+        greeting = None
+        if not self.demo and self.cfg.get("island_visible"):
+            name = "" if self.cfg.get("privacy") else self.cfg.get("greeting_name", getpass.getuser())
+            greeting = {"name": str(name).strip()[:32], "restarted": self.restarted}
+        self.js(f"AR.start({json.dumps(greeting)})")
+        if not self.demo and not getattr(self, "request_thread", None):
+            self.request_thread = threading.Thread(target=self.requests.serve, name="permissions", daemon=True)
+            self.request_thread.start()
 
     # ---------- tray eylemleri ----------
     def tray_toggle(self):
@@ -183,6 +197,8 @@ class App(Placement):
         self.refresh_tray(menu=True)
 
     def quit(self):
+        if self.quit_signal:
+            self.quit_signal.set()
         log.info("cikis istendi")
         self.stop.set()
         # Finish any pending WinForms Invoke before disposing the native handle.
@@ -306,6 +322,31 @@ class App(Placement):
                 tasks.append(row)
         self.js(f"AR.update({json.dumps(dict(view, tasks=tasks))})")
 
+    def request_hermes(self, task):
+        def gone():
+            return not any(t["id"] == task["id"] and t["state"] == "waiting"
+                           for t in (self.snapshot or {}).get("tasks", []))
+
+        if self.requests.unavailable() or gone():
+            return
+        review = navigation.hermes_permission(task, self.cfg.get("privacy"))
+        if not review:
+            return  # Clarifications and offline gateways stay in the original session.
+        args = json.loads(review["text"])
+        text = json.dumps({"session_id": task["id"], "tool_input": args})
+        label = "Düzenleme" if self.cfg.get("lang") == "tr" else "Edit"
+        if "command" in args:
+            label = "Komut" if self.cfg.get("lang") == "tr" else "Command"
+        always = [["", "permanent"]] if review.get("always") else None
+        choice = self.requests.ask("Hermes", label, text, time.monotonic()+85, gone, always)
+        if choice in ("allow", "deny", "always") and not gone():
+            ok = navigation.hermes_permission(task, self.cfg.get("privacy"),
+                                              "once" if choice == "allow" else choice, review["token"])
+            if not ok:
+                self.js("AR.notify(" + json.dumps(dict(kind="waiting", app="Hermes", count=1,
+                        id=task["id"], title="Hermes’te kontrol et" if self.cfg.get("lang") == "tr"
+                        else "Check in Hermes")) + ")")
+
     def loop(self):
         n = 0
         notices = events.Notifications()
@@ -317,6 +358,11 @@ class App(Placement):
                 self.snapshot = snap
                 self.push_update()
                 self.refresh_tray()
+                if not self.demo:
+                    waiting = {e["id"] for e in evs if e["kind"] == "waiting"}
+                    for task in snap["tasks"]:
+                        if task["id"] in waiting and task["id"].startswith("hermes:"):
+                            threading.Thread(target=self.request_hermes, args=(task,), daemon=True).start()
                 note = notices.next(evs, snap["tasks"], time.monotonic())
                 if self.demo and n == 2:
                     note = {"kind": "waiting", "count": 1, "title": "Ödeme sayfasındaki sepet hatasını düzelt", "app": "Claude Code", "model": ""}
@@ -371,6 +417,18 @@ class App(Placement):
             if form.Visible:
                 apply()
 
+        def closed(sender, args):
+            reason = str(args.CloseReason)
+            # Restart Manager also reports WindowsShutDown for an app update.
+            # Only the explicit tray action or a user Alt+F4 stops supervision.
+            alt_f4 = reason == "UserClosing" and all(
+                winutil.user32.GetAsyncKeyState(key) & 0x8000 for key in (0x12, 0x73))
+            if self.quit_signal and alt_f4:
+                self.quit_signal.set()
+            log.info("pencere kapandi: %s, alt_f4=%s", reason, alt_f4)
+            self.stop.set()
+            self.motion.set()
+
         def install():
             # Never paint the WinForms resize grip in the corner while the
             # window grows (the WebView2 child lags one frame behind).
@@ -382,6 +440,8 @@ class App(Placement):
             # Avoid changing ShowInTaskbar: it can recreate the HWND while
             # WebView2 is still initializing against that handle.
             form.HandleCreated += apply
+            # A shutdown query can be cancelled without ever closing this form.
+            form.FormClosed += closed
             form.VisibleChanged += visible
             apply()
             winutil.conceal_region(self.hwnd)
@@ -414,16 +474,20 @@ class App(Placement):
         log.info("tray + dongu baslatildi (demo=%s)", self.demo)
 
 
-def run(demo=False):
+def run(demo=False, quit_signal=None, restarted=False):
     setup_logging()
     winutil.set_dpi_aware()
     mutex, already = winutil.single_instance("Local\\AgentRadarDemo" if demo else "Local\\AgentRadarSingleton")
     if already:
+        if quit_signal:
+            quit_signal.set()
         log.warning("baska bir Agent Radar zaten calisiyor; cikiliyor")
         return
     log.info("Agent Radar basliyor (demo=%s, python %s)", demo, sys.version.split()[0])
     import webview
     app = App(demo=demo)
+    app.quit_signal = quit_signal
+    app.restarted = restarted
     html = (Path(__file__).parent / "ui.html").read_text(encoding="utf-8")
     app.window = webview.create_window(
         TITLE, html=html, js_api=Api(app), width=60, height=60, frameless=True, easy_drag=False,

@@ -57,7 +57,7 @@ def hermes_permission(task, private, choice=None, token=None):
         python = max(runtimes, key=lambda p: p.stat().st_mtime)
         args = [str(python), "-I", str(Path(__file__).with_name("hermes_review.py")), task["id"].split(":", 1)[1]]
         if choice is not None:
-            if choice not in ("once", "deny") or not isinstance(token, str) or not re.fullmatch("[a-f0-9]{64}", token):
+            if choice not in ("once", "deny", "always") or not isinstance(token, str) or not re.fullmatch("[a-f0-9]{64}", token):
                 return False
             args.extend((choice, token))
         out = subprocess.run(args, capture_output=True, timeout=16, check=True,

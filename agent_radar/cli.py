@@ -10,6 +10,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="agent_radar", description="Agent Radar - yerel ajan radari")
     ap.add_argument("--snapshot", action="store_true", help="UI olmadan JSON goruntuyu yazdir")
     ap.add_argument("--demo", action="store_true", help="uydurma anonim veri (ekran goruntusu icin)")
+    ap.add_argument("--worker", help=argparse.SUPPRESS)
+    ap.add_argument("--restarted", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--with-quotas", action="store_true", help="--snapshot ile kotalari da canli cek (yavas)")
     ap.add_argument("--permissions", choices=("install", "remove"), help="Codex ve Claude Code izin penceresi")
     a = ap.parse_args(argv)
@@ -34,5 +36,8 @@ def main(argv=None):
             snap = build_snapshot(cfg, q)
         print(json.dumps(snap, ensure_ascii=False, indent=2))
         return
+    from . import watchdog
+    if not a.demo and not a.worker:
+        return watchdog.run()
     from .app import run
-    run(demo=a.demo)
+    run(demo=a.demo, quit_signal=watchdog.QuitSignal(a.worker) if a.worker else None, restarted=a.restarted)

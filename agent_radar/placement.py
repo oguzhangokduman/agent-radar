@@ -27,6 +27,8 @@ class Placement:
         self.expand = self.goal[:2]
         self.shape_start = self.goal
         self.shape_started = 0.
+        self.shape_state = 'icon'
+        self.shape_speed = 1.
         self.frame = self.region = None
         self.motion = threading.Event()
         self.native_ready = threading.Event()
@@ -162,7 +164,8 @@ class Placement:
                     if self.drag_origin:
                         self.drag_move()
                     if tuple(self.shape) != self.goal:
-                        self.shape[:] = pos.morph_shape(self.shape_start, self.goal, now-self.shape_started)
+                        elapsed = (now - self.shape_started) * self.shape_speed
+                        self.shape[:] = pos.morph_shape(self.shape_start, self.goal, elapsed)
                     for i, goal in enumerate(self.anchor_goal):
                         if self.anchor[i] != goal or self.anchor_v[i]:
                             self.anchor[i], self.anchor_v[i] = pos.spring_step(self.anchor[i], goal, self.anchor_v[i], dt)
@@ -181,7 +184,7 @@ class Placement:
         with self.lock:
             self.reduced_motion = bool(reduced)
             new = (pos.clamp(float(w), 1, 400), pos.clamp(float(h), 1, 640),
-                   pos.clamp(float(radius), 1, 32))
+                   pos.clamp(float(radius), 1, 36))
             if state == 'mini':
                 self.base = new[:2]
             if state in ('mini', 'icon'):
@@ -189,9 +192,12 @@ class Placement:
             else:
                 self.expand = new[:2]
             if new != self.goal:
+                greeting = state == 'hello' or (self.shape_state == 'hello' and state == 'mini')
+                self.shape_speed = .5 if greeting else 1.
                 self.shape_start = tuple(self.shape)
                 self.shape_started = time.monotonic()
                 self.goal = new
+            self.shape_state = state
             if self.reduced_motion:
                 self.shape[:] = new
             if not self.drag_origin:
