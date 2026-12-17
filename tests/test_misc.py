@@ -65,9 +65,45 @@ def test_config_roundtrip(tmp_path):
     assert Config(tmp_path / "c.json").get("muted") is True
 
 
+def _ag_conversation(base, cid, statuses, title=None):
+    import sqlite3
+    (base / "conversations").mkdir(exist_ok=True)
+    with sqlite3.connect(base / "conversations" / f"{cid}.db") as c:
+        c.execute("CREATE TABLE steps (idx integer, status integer)")
+        c.executemany("INSERT INTO steps VALUES (?, ?)", enumerate(statuses))
+    if title:
+        with sqlite3.connect(base / "conversation_summaries.db") as c:
+            c.execute("CREATE TABLE IF NOT EXISTS conversation_summaries "
+                      "(conversation_id text, title text, preview text, source text)")
+            c.execute("INSERT INTO conversation_summaries VALUES (?, ?, '', '')", (cid, title))
+
+
 def test_apps_no_evidence_means_nothing(tmp_path):
     assert apps.antigravity(running=False, base=tmp_path) == []
+    # CLI runs (quota checks, delegations) rewrite shared files; that is not app activity.
     (tmp_path / "conversation_summaries.db").write_bytes(b"x")
+    (tmp_path / "agyhub_summaries_proto.pb").write_bytes(b"x")
     r = apps.antigravity(running=True, base=tmp_path)
-    assert r[0]["state"] == "unknown" and r[0]["kind"] == "app"
+    assert [t["state"] for t in r] == ["idle"] and r[0]["kind"] == "app"
+    assert apps.antigravity(running=False, base=tmp_path) == []
+
+
+def test_antigravity_states_from_step_log(tmp_path):
+    import os, time
+    (tmp_path / "conversation_summaries.db").unlink(missing_ok=True)
+    _ag_conversation(tmp_path, "a", [3, 2], title="Raporu yaz")
+    _ag_conversation(tmp_path, "b", [3, 9, 3])
+    _ag_conversation(tmp_path, "c", [3, 7])
+    _ag_conversation(tmp_path, "d", [2, 3])
+    _ag_conversation(tmp_path, "e", [3, 2])
+    old = time.time() - 3600
+    os.utime(tmp_path / "conversations" / "e.db", (old, old))
+    r = {t["id"]: t for t in apps.antigravity(running=False, base=tmp_path)}
+    assert r["antigravity:a"]["state"] == "working" and r["antigravity:a"]["title"] == "Raporu yaz"
+    assert r["antigravity:b"]["state"] == "waiting"
+    assert r["antigravity:c"]["state"] == "error"
+    assert r["antigravity:d"]["state"] == "done"
+    assert "antigravity:e" not in r  # stale "running" with the app closed
+    r = {t["id"]: t for t in apps.antigravity(running=True, base=tmp_path)}
+    assert r["antigravity:e"]["state"] == "unknown" and "app:antigravity" not in r
     assert apps.claude_desktop(running=True, dirs=[]) [0]["state"] == "idle"
