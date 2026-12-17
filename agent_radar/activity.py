@@ -42,7 +42,7 @@ def annotate(tasks, now):
 
 
 def receipt(task):
-    if task["state"] != DONE:
+    if task["state"] != DONE or task.get("quiet"):
         return ""
     key = f'{task["id"]}|{task.get("last_activity_at")}'
     return hashlib.sha256(key.encode()).hexdigest()[:24]

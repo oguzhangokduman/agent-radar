@@ -31,6 +31,8 @@ def diff(prev, cur):
             ev = "waiting"
         elif s == WORKING and ps != WORKING and (p is None or ps in (IDLE, DONE, None, "unknown")):
             ev = "started"
+        elif t.get("quiet"):
+            ev = None  # the app announces its own finished turns
         elif s in (DONE, IDLE) and ps == WORKING:
             ev = "finished"
         elif s == DONE and ps != DONE:

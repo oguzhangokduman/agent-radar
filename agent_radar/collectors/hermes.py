@@ -163,6 +163,8 @@ def collect(db_path=None, now=None, with_active_time=True):
                 active_seconds=active, session_seconds=(end - started) if started else None,
                 detail=detail, open_path=existing_path(r["cwd"]))
             task["tool_calls"] = r["tool_call_count"] or 0
+            if r["source"] == "local" and detail == "tur bitti":
+                task["quiet"] = True  # Hermes Desktop already notifies when a turn ends.
             if r["source"] == "subagent" and "parent_session_id" in r.keys() and r["parent_session_id"]:
                 task["parent_id"] = f"hermes:{r['parent_session_id']}"
             if conversation and title != conversation and title not in conversation:

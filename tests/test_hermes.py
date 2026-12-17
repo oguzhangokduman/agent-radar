@@ -47,6 +47,10 @@ def test_states_and_titles(tmp_path):
     assert t["unk"]["state"] == "unknown"             # yetersiz veri -> tahmin yok
     # Turn ended with a reply: Hermes cleared the activity text. Not Unknown, no silence warning.
     assert t["answered"]["state"] == "done" and t["answered"]["detail"] == "tur bitti"
+    assert t["answered"]["quiet"] and not t["fin"].get("quiet")  # no second notification or inbox item
+    from agent_radar import activity, events
+    busy = dict(t["answered"], state="working")
+    assert events.diff([busy], [t["answered"]]) == [] and activity.receipt(t["answered"]) == ""
     assert t["fin"]["state"] == "done" and t["fin"]["last_activity_at"] == NOW - 600
     assert t["bad"]["state"] == "error"
     assert t["orph"]["state"] == "unknown"
