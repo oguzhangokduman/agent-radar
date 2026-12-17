@@ -29,12 +29,15 @@ def test_states_and_titles(tmp_path):
         ("stale", "local", "Eski", "m1", NOW - 5000, None, None, NOW - 4000, "receiving stream response", 0, ""),
         ("wait", "local", "Onay", "m", NOW - 100, None, None, NOW - 10, "waiting for user approval", 0, ""),
         ("unk", "local", "Boş açıklama", "m", NOW - 100, None, None, NOW - 10, "", 0, ""),
+        ("answered", "local", "Yanıtlandı", "m", NOW - 900, None, None, NOW - 400, "", 4, ""),
         ("fin", "cron", "Bitti", "m", NOW - 900, NOW - 600, "cron_complete", NOW - 650, "", 0, ""),
         ("bad", "oneshot", "Hatalı", "m", NOW - 900, NOW - 600, "agent_error", NOW - 650, "", 0, ""),
         ("orph", "oneshot", "Yetim", "m", NOW - 900, NOW - 300, "startup_orphan_reap", NOW - 650, "", 0, ""),
         ("notitle", "oneshot", None, "m", NOW - 100, None, None, NOW - 3, "tool running: x", 0, ""),
     ], [("notitle", "user", "# Genel\n## Görev F13-02: Kompakt evler rehberi\ndetay", NOW - 100)] +
-        [("work", "user", "a", NOW - 600 + i * 10) for i in range(6)] + [("work", "assistant", "b", NOW - 100)])
+        [("work", "user", "a", NOW - 600 + i * 10) for i in range(6)] + [("work", "assistant", "b", NOW - 100)] +
+        [("unk", "assistant", "", NOW - 10), ("answered", "user", "soru", NOW - 500),
+         ("answered", "assistant", "Bitti, işte sonuç.", NOW - 400)])
     t = by_id(hermes.collect(db, now=NOW))
     assert t["work"]["state"] == "working" and t["work"]["title"] == "Canlı iş"
     assert t["work"]["open_path"] == str(tmp_path)
@@ -42,6 +45,8 @@ def test_states_and_titles(tmp_path):
     assert t["stale"]["state"] == "idle"              # 10 dk üstü etkinlik yok -> boşta
     assert t["wait"]["state"] == "waiting"
     assert t["unk"]["state"] == "unknown"             # yetersiz veri -> tahmin yok
+    # Turn ended with a reply: Hermes cleared the activity text. Not Unknown, no silence warning.
+    assert t["answered"]["state"] == "done" and t["answered"]["detail"] == "tur bitti"
     assert t["fin"]["state"] == "done" and t["fin"]["last_activity_at"] == NOW - 600
     assert t["bad"]["state"] == "error"
     assert t["orph"]["state"] == "unknown"

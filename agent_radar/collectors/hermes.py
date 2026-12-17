@@ -88,8 +88,22 @@ def _stamps(conn, sid):
     return out
 
 
-def classify(row, now):
-    """(state, detail) dondurur. Yetersiz veri -> UNKNOWN."""
+def _turn_finished(conn, sid):
+    """True when the newest message is a non-empty assistant reply (the turn ended)."""
+    try:
+        row = conn.execute("SELECT role, length(trim(content)) FROM messages WHERE session_id=? "
+                           "ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
+    except sqlite3.Error:
+        return False
+    return bool(row and row[0] == "assistant" and row[1])
+
+
+def classify(row, now, finished=False):
+    """(state, detail) dondurur. Yetersiz veri -> UNKNOWN.
+
+    finished: the session's newest message is a final assistant reply. Hermes clears the
+    activity text at turn end, so without this an answered desktop turn read as Unknown and
+    drew a "no activity" warning five minutes later."""
     ended, reason = row["ended_at"], row["end_reason"] or ""
     last = row["last_activity_at"] or row["started_at"] or 0
     age = now - last
@@ -106,6 +120,8 @@ def classify(row, now):
         return WAITING, desc
     if WORKING_RE.search(desc):
         return WORKING, desc
+    if finished and not desc:
+        return DONE, "tur bitti"
     return UNKNOWN, desc
 
 
@@ -124,7 +140,7 @@ def collect(db_path=None, now=None, with_active_time=True):
             " OR ended_at > ?) ORDER BY COALESCE(last_activity_at,started_at) DESC LIMIT 80",
             (now - 86400, now - 6 * 3600)).fetchall()
         for r in rows:
-            state, detail = classify(r, now)
+            state, detail = classify(r, now, _turn_finished(conn, r["id"]))
             if state is None:
                 continue
             title = (r["title"] or "").strip()
