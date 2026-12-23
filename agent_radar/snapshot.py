@@ -56,7 +56,7 @@ def distinguish_tasks(tasks):
             task["title"] = f"#{code} · {task['title']}"
 
 
-def build_snapshot(cfg=None, quotas=None, now=None):
+def build_snapshot(cfg=None, quotas=None, calendar=None, now=None):
     now = now or now_ts()
     plug = (cfg.get("plugins") if cfg else None) or {}
     tasks, errors = [], []
@@ -68,9 +68,9 @@ def build_snapshot(cfg=None, quotas=None, now=None):
         except Exception as e:  # bir toplayici cokerse digerleri calismaya devam eder
             errors.append(f"{name}: {type(e).__name__}: {e}")
             log.exception("collector %s failed", name)
-    # cok eski bosta kayitlari ele (gurultu)
+    # cok eski bosta gorev kayitlarini ele (yalnizca acik uygulamalar ve cok yakin oturumlar kalsin)
     tasks = [t for t in tasks if not (t["state"] == "idle" and t.get("kind") == "task"
-                                      and now - (t.get("last_activity_at") or 0) > 6 * 3600)]
+                                      and now - (t.get("last_activity_at") or 0) > 1800)]
     try:
         scheduled = cron.collect(now=now)
     except Exception as e:
@@ -81,10 +81,21 @@ def build_snapshot(cfg=None, quotas=None, now=None):
     except Exception as e:
         queues = []
         errors.append(f"plugins: {e}")
+    try:
+        cal_events = calendar.get(now=now) if calendar else []
+    except Exception as e:
+        cal_events = []
+        errors.append(f"calendar: {e}")
+    try:
+        cal_sources = calendar.get_sources_status() if calendar else []
+    except Exception as e:
+        cal_sources = []
+        errors.append(f"calendar_sources: {e}")
     annotate(tasks, now)
     distinguish_tasks(tasks)
     return {"generated_at": now, "tasks": tasks, "scheduled": scheduled, "queues": queues,
-            "quotas": quotas.get() if quotas else [], "summary": summarize_state(tasks, now),
+            "quotas": quotas.get() if quotas else [], "calendar": cal_events,
+            "calendar_sources": cal_sources, "summary": summarize_state(tasks, now),
             "errors": errors}
 
 
@@ -95,4 +106,13 @@ def apply_privacy(snap):
                        conversation="", last_tool="", steps={}, recent_count=0)
                   for t in snap["tasks"]]
     s["queues"] = [dict(q, running=[]) for q in snap.get("queues", [])]
+    s["calendar"] = [
+        dict(ev, title="•••", location="", description="",
+             source_name=ev.get("provider", "calendar"))
+        for ev in snap.get("calendar", [])
+    ]
+    s["calendar_sources"] = [
+        dict(src, name="•••", url_masked="", error="")
+        for src in snap.get("calendar_sources", [])
+    ]
     return s

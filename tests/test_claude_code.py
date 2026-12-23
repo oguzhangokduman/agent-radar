@@ -62,3 +62,12 @@ def test_latest_request_skips_tool_output(tmp_path):
     write_session(tmp_path, "a", [USER(90, "Ortak"), USER(40, "Testleri çalıştır"),
                                   ASSIST_TOOL(10), result], age=2)
     assert claude_code.collect(tmp_path)[0]["title"] == "Testleri çalıştır"
+
+
+def test_unreadable_tail_ages_out_of_unknown_to_idle(tmp_path):
+    write_session(tmp_path, "fresh_bad", [line(type="progress", data="x")], age=60)
+    write_session(tmp_path, "stale_bad", [line(type="progress", data="x")], age=3600)
+    by_id = {x["id"].split(":", 1)[1]: x for x in claude_code.collect(tmp_path)}
+    assert by_id["fresh_bad"]["state"] == "unknown"
+    assert by_id["stale_bad"]["state"] == "idle"
+

@@ -67,6 +67,35 @@ def hermes_permission(task, private, choice=None, token=None):
         return False
 
 
+def _unquote_arg(value):
+    if not isinstance(value, str):
+        return ""
+    s = value.strip()
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+        try:
+            decoded = json.loads(s)
+            if isinstance(decoded, str):
+                return decoded.strip()
+        except ValueError:
+            pass
+    return s
+
+
+def _send_message_text(event):
+    calls = event.get("tool_calls")
+    if not isinstance(calls, list):
+        return ""
+    for call in reversed(calls):
+        if not isinstance(call, dict) or call.get("name") != "send_message":
+            continue
+        args = call.get("args")
+        if isinstance(args, dict):
+            msg = _unquote_arg(args.get("Message") or args.get("message") or "")
+            if msg:
+                return msg
+    return ""
+
+
 def last_reply(task):
     if task["id"].startswith("hermes:"):
         with closing(hermes._connect(hermes.DB_PATH)) as conn:
@@ -78,12 +107,26 @@ def last_reply(task):
         size = stream.seek(0, 2)
         stream.seek(max(0, size - 1024 * 1024))
         lines = stream.read().splitlines()
+    is_subagent = bool(task.get("parent_id"))
+    fallback_text = ""
     for line in reversed(lines):
         try:
             event = json.loads(line)
         except ValueError:
             continue
         if not isinstance(event, dict):
+            continue
+        if event.get("type") == "PLANNER_RESPONSE":
+            if is_subagent:
+                sent = _send_message_text(event)
+                if sent:
+                    return sent
+            text = event.get("content")
+            if isinstance(text, str) and text.strip():
+                if not is_subagent:
+                    return text.strip()
+                if not fallback_text:
+                    fallback_text = text.strip()
             continue
         msg = event.get("payload") if event.get("type") == "response_item" else event.get("message")
         if not isinstance(msg, dict) or msg.get("role") != "assistant":
@@ -94,7 +137,7 @@ def last_reply(task):
                                 and p.get("type") in ("text", "output_text") and isinstance(p.get("text"), str))
         if isinstance(content, str) and content.strip():
             return content.strip()
-    return ""
+    return fallback_text
 
 
 def perform(task, action, private=False):

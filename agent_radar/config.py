@@ -11,6 +11,7 @@ APP_DIR = APPDATA / "agent-radar"
 CONFIG_PATH = APP_DIR / "config.json"
 LOG_PATH = APP_DIR / "agent-radar.log"
 QUOTA_CACHE = APP_DIR / "quotas.json"
+CALENDAR_CACHE = APP_DIR / "calendar_cache.json"
 
 DEFAULTS = {
     "island_visible": True,
@@ -24,6 +25,12 @@ DEFAULTS = {
     "positions": {},               # monitor id -> bottom-right point in monitor-local DIPs
     "quota_refresh_minutes": 10,
     "plugins": {"pixel_queue": {"enabled": False, "path": ""}},
+    "calendar": {
+        "refresh_minutes": 5,
+        "horizon_hours": 168,
+        "reminder_minutes": [15, 0],
+        "sources": [],
+    },
 }
 
 
@@ -41,6 +48,8 @@ class Config:
                 for k, v in raw.items():
                     if k == "plugins" and isinstance(v, dict):
                         self.data["plugins"].update(v)
+                    elif k == "calendar" and isinstance(v, dict):
+                        self.data["calendar"].update(v)
                     else:
                         self.data[k] = v
         except (OSError, ValueError):

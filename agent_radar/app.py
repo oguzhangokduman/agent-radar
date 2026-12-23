@@ -71,6 +71,20 @@ class Api:
             return False
         return navigation.hermes_permission(task, self._app.cfg.get("privacy"), choice, token)
     def set_lang(self, lang):   self._app.set_lang(lang)
+    def calendar_get_source(self, source_id):
+        return self._app.calendar_get_source(source_id)
+    def calendar_add(self, url, name="", provider="", reminder_minutes=None):
+        return self._app.calendar_add(url, name, provider, reminder_minutes)
+    def calendar_update(self, source_id, url, name="", provider="", reminder_minutes=None):
+        return self._app.calendar_update(source_id, url, name, provider, reminder_minutes)
+    def calendar_remove(self, source_id):
+        return self._app.calendar_remove(source_id)
+    def calendar_toggle(self, source_id, enabled):
+        return self._app.calendar_toggle(source_id, enabled)
+    def calendar_refresh(self):
+        return self._app.calendar_refresh()
+    def calendar_reminders(self, minutes_list):
+        return self._app.calendar_reminders(minutes_list)
     def log(self, msg):         log.warning("js: %s", msg)
 
 
@@ -93,6 +107,7 @@ class App(Placement):
         self.last_focus_close = 0.0
         self.snapshot = None
         self.quotas = None
+        self.calendar = None
         self.prev_tasks = None
         self.requests = IslandRequests(self)
         self.quit_signal = None
@@ -103,10 +118,37 @@ class App(Placement):
         if state == 'panel':
             self.panel_opened = time.time()
             self.seen_fg = False
-            winutil.activate(self.hwnd)
+            if self.window is not None:
+                self.window.focus = True
+            winutil.set_noactivate(self.hwnd, False)
+            self.focus()
+        else:
+            if self.window is not None:
+                self.window.focus = False
+            winutil.set_noactivate(self.hwnd, True)
 
     def focus(self):
-        winutil.activate(self.hwnd)
+        if self.hwnd:
+            winutil.set_noactivate(self.hwnd, False)
+            winutil.activate(self.hwnd)
+        form = getattr(self.window, "native", None) if self.window is not None else None
+        if form is not None:
+            try:
+                from System import Action
+
+                def _focus_ui():
+                    try:
+                        form.Activate()
+                        browser = getattr(form, "browser", None)
+                        wv = getattr(browser, "webview", None) if browser is not None else None
+                        if wv is not None:
+                            wv.Focus()
+                    except Exception:
+                        pass
+
+                form.Invoke(Action(_focus_ui))
+            except Exception:
+                pass
 
     def open_task(self, task_id, action):
         task = next((t for t in (self.snapshot or {}).get("tasks", []) if t["id"] == task_id), None)
@@ -130,6 +172,200 @@ class App(Placement):
         self.cfg.set("lang", "en" if lang == "en" else "tr")
         self.refresh_tray(menu=True)
 
+    def _sync_calendar_view(self):
+        self.snapshot = self.collect()
+        self.push_update()
+
+    def _calendar_cfg_mut(self):
+        cal = self.cfg.data.get("calendar")
+        if not isinstance(cal, dict):
+            cal = {"refresh_minutes": 5, "horizon_hours": 168, "reminder_minutes": [15, 0], "sources": []}
+            self.cfg.data["calendar"] = cal
+        if not isinstance(cal.get("sources"), list):
+            cal["sources"] = []
+        return cal
+
+    @staticmethod
+    def _public_calendar_source(src):
+        from .collectors.calendar import mask_url
+        public_src = {k: v for k, v in src.items() if k != "url"}
+        public_src["url_masked"] = mask_url(src.get("url", ""))
+        rem = src.get("reminder_minutes")
+        public_src["reminder_minutes"] = list(rem) if isinstance(rem, list) else None
+        return public_src
+
+    def calendar_get_source(self, source_id):
+        src = None
+        if self.calendar:
+            src = self.calendar.get_source(source_id)
+        else:
+            with self.lock:
+                cal = self._calendar_cfg_mut()
+                for s in cal["sources"]:
+                    if s.get("id") == source_id:
+                        src = dict(s)
+                        if isinstance(src.get("reminder_minutes"), list):
+                            src["reminder_minutes"] = list(src["reminder_minutes"])
+                        break
+        if not src:
+            return {"ok": False, "error": "not_found"}
+        rem = src.get("reminder_minutes")
+        return {
+            "ok": True,
+            "source": {
+                "id": src.get("id", ""),
+                "name": src.get("name", ""),
+                "provider": src.get("provider", "ics"),
+                "url": src.get("url", ""),
+                "enabled": bool(src.get("enabled", True)),
+                "reminder_minutes": list(rem) if isinstance(rem, list) else None,
+            },
+        }
+
+    def calendar_add(self, url, name="", provider="", reminder_minutes=None):
+        url = str(url or "").strip()
+        if not url:
+            return {"ok": False, "error": "Calendar URL cannot be empty"}
+        from .collectors.calendar import make_source, parse_reminder_minutes
+        try:
+            rem = parse_reminder_minutes(reminder_minutes)
+            if self.calendar:
+                src = self.calendar.add_source(
+                    url, name=name, provider=provider, reminder_minutes=rem
+                )
+                if src.get("enabled", True):
+                    self.calendar.refresh_async(force=True)
+            else:
+                src = make_source(url, name=name, provider=provider, reminder_minutes=rem)
+                with self.lock:
+                    cal = self._calendar_cfg_mut()
+                    cal["sources"].append(src)
+                    self.cfg.save()
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        self._sync_calendar_view()
+        return {"ok": True, "source": self._public_calendar_source(src)}
+
+    def calendar_update(self, source_id, url, name="", provider="", reminder_minutes=None):
+        url = str(url or "").strip()
+        if not url:
+            return {"ok": False, "error": "Calendar URL cannot be empty"}
+        from .collectors.calendar import (
+            PROVIDER_LABELS,
+            _validate_url,
+            detect_provider,
+            parse_reminder_minutes,
+        )
+        from .common import clean_title
+        try:
+            norm_url = _validate_url(url)
+            rem = parse_reminder_minutes(reminder_minutes)
+            if self.calendar:
+                src = self.calendar.update_source(
+                    source_id,
+                    url=norm_url,
+                    name=name,
+                    provider=provider,
+                    reminder_minutes=rem,
+                )
+                if src is None:
+                    return {"ok": False, "error": "not_found"}
+                if src.get("enabled", True):
+                    self.calendar.refresh_async(force=True)
+            else:
+                with self.lock:
+                    cal = self._calendar_cfg_mut()
+                    target = None
+                    for s in cal["sources"]:
+                        if s.get("id") == source_id:
+                            target = s
+                            break
+                    if target is None:
+                        return {"ok": False, "error": "not_found"}
+                    target["url"] = norm_url
+                    prov = (str(provider or "").strip() or detect_provider(norm_url)).lower()
+                    target["provider"] = prov if prov in PROVIDER_LABELS else "ics"
+                    raw_name = str(name or "").strip()
+                    if not raw_name:
+                        raw_name = PROVIDER_LABELS[target["provider"]]
+                    target["name"] = clean_title(raw_name, 80)
+                    if rem is None:
+                        target.pop("reminder_minutes", None)
+                    else:
+                        target["reminder_minutes"] = rem
+                    src = dict(target)
+                    self.cfg.save()
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+        self._sync_calendar_view()
+        return {"ok": True, "source": self._public_calendar_source(src)}
+
+    def calendar_remove(self, source_id):
+        if self.calendar:
+            ok = self.calendar.remove_source(source_id)
+        else:
+            with self.lock:
+                cal = self._calendar_cfg_mut()
+                kept = [s for s in cal["sources"] if s.get("id") != source_id]
+                ok = len(kept) != len(cal["sources"])
+                if ok:
+                    cal["sources"] = kept
+                    self.cfg.save()
+        self._sync_calendar_view()
+        return {"ok": bool(ok)}
+
+    def calendar_toggle(self, source_id, enabled):
+        flag = bool(enabled)
+        if self.calendar:
+            ok = self.calendar.set_source_enabled(source_id, flag)
+            if ok and flag:
+                self.calendar.refresh_async(force=True)
+        else:
+            with self.lock:
+                cal = self._calendar_cfg_mut()
+                ok = False
+                for s in cal["sources"]:
+                    if s.get("id") == source_id:
+                        s["enabled"] = flag
+                        ok = True
+                        break
+                if ok:
+                    self.cfg.save()
+        self._sync_calendar_view()
+        return {"ok": bool(ok)}
+
+    def calendar_refresh(self):
+        if not self.calendar:
+            self._sync_calendar_view()
+            return {"ok": True}
+
+        def _run():
+            try:
+                self.calendar.refresh(force=True)
+                self._sync_calendar_view()
+            except Exception:
+                log.exception("calendar refresh failed")
+
+        threading.Thread(target=_run, name="calendar-refresh", daemon=True).start()
+        return {"ok": True}
+
+    def calendar_reminders(self, minutes_list):
+        if not isinstance(minutes_list, (list, tuple)):
+            return {"ok": False, "error": "Reminder list must be a list of non-negative integers"}
+        cleaned = []
+        for item in minutes_list:
+            if isinstance(item, bool) or not isinstance(item, int) or item < 0:
+                return {"ok": False, "error": "Reminder minutes must be non-negative integers"}
+            if item not in cleaned:
+                cleaned.append(item)
+        cleaned.sort(reverse=True)
+        with self.lock:
+            cal = self._calendar_cfg_mut()
+            cal["reminder_minutes"] = cleaned
+            self.cfg.save()
+        self.push_config()
+        return {"ok": True, "reminder_minutes": cleaned}
+
     # ---------- JS cagrilari ----------
     def js(self, code):
         if not (self.window and self.ready.is_set()):
@@ -142,7 +378,8 @@ class App(Placement):
     def push_config(self):
         max_w, max_h = self.limits()
         c = {"island_visible": bool(self.cfg.get("island_visible")), "lang": self.cfg.get("lang"),
-             "maxW": max_w, "maxH": max_h, "draggable": self.can_drag()}
+             "maxW": max_w, "maxH": max_h, "draggable": self.can_drag(),
+             "calendar_reminders": list((self.cfg.get("calendar") or {}).get("reminder_minutes", [15, 0]))}
         self.js(f"AR.config({json.dumps(c)})")
 
     def on_js_ready(self):
@@ -201,6 +438,16 @@ class App(Placement):
             self.quit_signal.set()
         log.info("cikis istendi")
         self.stop.set()
+        try:
+            if self.calendar:
+                self.calendar.stop()
+        except Exception:
+            pass
+        try:
+            if self.quotas:
+                self.quotas.stop()
+        except Exception:
+            pass
         # Finish any pending WinForms Invoke before disposing the native handle.
         self.motion.set()
         worker = getattr(self, 'placement_thread', None)
@@ -297,7 +544,7 @@ class App(Placement):
             from .demo import demo_snapshot
             return demo_snapshot()
         from .snapshot import build_snapshot
-        return build_snapshot(self.cfg, self.quotas)
+        return build_snapshot(self.cfg, self.quotas, self.calendar)
 
     def push_update(self, force=False):
         snap = self.snapshot
@@ -350,6 +597,8 @@ class App(Placement):
     def loop(self):
         n = 0
         notices = events.Notifications()
+        cal_notifier = events.CalendarNotifier()
+        cal_pending = []
         while not self.stop.is_set():
             try:
                 snap = self.collect()
@@ -364,8 +613,17 @@ class App(Placement):
                         if task["id"] in waiting and task["id"].startswith("hermes:"):
                             threading.Thread(target=self.request_hermes, args=(task,), daemon=True).start()
                 note = notices.next(evs, snap["tasks"], time.monotonic())
+                cal_note = cal_notifier.check(
+                    snap.get("calendar", []),
+                    snap["generated_at"],
+                    (self.cfg.get("calendar") or {}).get("reminder_minutes", [15, 0]),
+                )
+                if cal_note:
+                    cal_pending.append(cal_note)
                 if self.demo and n == 2:
                     note = {"kind": "waiting", "count": 1, "title": "Ödeme sayfasındaki sepet hatasını düzelt", "app": "Claude Code", "model": ""}
+                if note is None and cal_pending:
+                    note = cal_pending.pop(0)
                 if note and not self.cfg.get("muted"):
                     if self.cfg.get("privacy"):
                         note = dict(note, title="•••")
@@ -464,9 +722,12 @@ class App(Placement):
         self.placement_thread.start()
         self.native_ready.set()
         if not self.demo:
+            from .collectors.calendar import CalendarStore
             from .collectors.quotas import QuotaStore
             self.quotas = QuotaStore(interval=self.cfg.get("quota_refresh_minutes", 10) * 60)
             self.quotas.start()
+            self.calendar = CalendarStore(self.cfg)
+            self.calendar.start()
         self.build_tray()
         threading.Thread(target=self.icon.run, name="tray", daemon=True).start()
         threading.Thread(target=self.loop, name="poll", daemon=True).start()

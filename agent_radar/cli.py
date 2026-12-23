@@ -13,6 +13,7 @@ def main(argv=None):
     ap.add_argument("--worker", help=argparse.SUPPRESS)
     ap.add_argument("--restarted", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--with-quotas", action="store_true", help="--snapshot ile kotalari da canli cek (yavas)")
+    ap.add_argument("--with-calendar", action="store_true", help="--snapshot ile takvimleri de canli cek (yavas)")
     ap.add_argument("--permissions", choices=("install", "remove"), help="Codex ve Claude Code izin penceresi")
     a = ap.parse_args(argv)
     if a.permissions:
@@ -23,6 +24,7 @@ def main(argv=None):
         if hasattr(sys.stdout, "reconfigure"):
             sys.stdout.reconfigure(encoding="utf-8")
         from .config import Config
+        from .collectors.calendar import CalendarStore
         from .collectors.quotas import QuotaStore
         from .demo import demo_snapshot
         from .snapshot import build_snapshot
@@ -33,7 +35,10 @@ def main(argv=None):
             q = QuotaStore()
             if a.with_quotas:
                 q.refresh()
-            snap = build_snapshot(cfg, q)
+            cal = CalendarStore(cfg)
+            if a.with_calendar:
+                cal.refresh(force=True)
+            snap = build_snapshot(cfg, q, cal)
         print(json.dumps(snap, ensure_ascii=False, indent=2))
         return
     from . import watchdog

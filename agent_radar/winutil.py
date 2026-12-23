@@ -57,7 +57,7 @@ SWP_NOCOPYBITS = 0x100  # do not drag the old rounded-corner pixels along while 
 HWND_TOPMOST = -1
 SW_HIDE, SW_SHOWNA = 0, 8
 GWL_EXSTYLE = -20
-WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = 0x80, 0x40000
+WS_EX_TOOLWINDOW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE = 0x80, 0x40000, 0x08000000
 MONITOR_DEFAULTTONEAREST = 2
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "AgentRadar"
@@ -260,6 +260,20 @@ def set_toolwindow(hwnd):
         if not user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, flags):
             raise ctypes.WinError()
     return extended_style(hwnd)
+
+
+def set_noactivate(hwnd, enabled: bool):
+    """Panel acikken klavye girisi icin WS_EX_NOACTIVATE'i kaldir, adaya donunce geri ekle."""
+    if not hwnd or not user32:
+        return
+    try:
+        ex = extended_style(hwnd)
+        want = (ex | WS_EX_NOACTIVATE) if enabled else (ex & ~WS_EX_NOACTIVATE)
+        if ex != want:
+            ctypes.set_last_error(0)
+            _set_long(hwnd, GWL_EXSTYLE, want)
+    except Exception:
+        pass
 
 
 def place(hwnd, left, top, w, h, show=True):

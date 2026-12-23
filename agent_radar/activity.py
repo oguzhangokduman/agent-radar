@@ -7,9 +7,9 @@ from .common import DONE, UNKNOWN, WORKING
 
 TOOL_GROUPS = {
     "reads": {"read_file", "read"},
-    "writes": {"write_file", "write", "edit", "patch", "apply_patch"},
-    "searches": {"search_files", "grep", "glob", "web_search", "web_run", "websearch"},
-    "commands": {"bash", "terminal", "exec_command", "execute_code"},
+    "writes": {"write_file", "write", "edit", "edit_file", "patch", "apply_patch"},
+    "searches": {"search_files", "grep", "glob", "web_search", "web_run", "websearch", "search_web"},
+    "commands": {"bash", "terminal", "exec_command", "execute_code", "run_command"},
 }
 
 

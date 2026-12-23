@@ -22,6 +22,7 @@ Agent Radar, Windows 10/11'de Hermes, Claude Code, Codex, Antigravity ve Claude 
 - Açılışta ada kısa bir selamlama gösterir. Varsayılan ad Windows kullanıcı adıdır. `config.json` içinde `greeting_name` ile değiştirebilirsin. Gizlilik modunda ad gösterilmez. Kurtarma sonrasında “Yeniden buradayım!” görünür.
 - Görev satırını genişletince kayıtlı uygulamaya göre **Hermes’te aç** veya **Codex’te aç** ilgili oturuma gider. Claude Code için **Devam komutu** oturuma özel komutu gösterir.
 - **Son mesaj** tıklandığında yerel kayıttaki son okunabilir ajan mesajından en fazla 2.000 karakter gösterir. Gizlilik modunda mesaj ve devam komutu gizlenir. Pixel kuyruğunda proje ve görev kodu eşleşirse mevcut metin çıktısı **Çıktıyı aç** ile açılır.
+- **Takvim entegrasyonu (Google, Outlook, iOS/iCloud)**: Panelde birleşik etkinlik zaman çizelgesi ve yüzen adada ayarlanabilir hatırlatma bildirimleri (varsayılan 15 dk ve 0 dk) gösterir; AI/kota sıfırlama etkinlikleri otomatik etiketlenip filtrelenebilir. Paneldeki **`+`** yönetim çekmecesinden salt okunur ICS/WebCal bağlantısı veya yerel `.ics` dosyası eklenir; arka planda periyodik taranır ve yerel önbelleğe alınır.
 
 ### İzin istekleri
 
@@ -38,7 +39,8 @@ Hermes'te **İzin isteğini gör** yerel ağ geçidindeki canlı oturumu sorgula
 py -3.12 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python -m agent_radar            :: tray uygulaması
-.venv\Scripts\python -m agent_radar --snapshot :: UI olmadan JSON çıktı
+.venv\Scripts\python -m agent_radar --snapshot                :: UI olmadan JSON çıktı
+.venv\Scripts\python -m agent_radar --snapshot --with-calendar :: takvim verisiyle JSON çıktı
 .venv\Scripts\python -m agent_radar --demo     :: uydurma verilerle (ekran görüntüsü için)
 .venv\Scripts\python -m pytest -q              :: testler
 ```
@@ -79,13 +81,15 @@ A local Windows 10/11 tray app for Hermes, Claude Code, Codex, Antigravity and C
 - Esc or clicking elsewhere closes the panel (unless pinned 📌). Expand a row for recent tools, linked agents, messages and available session or output actions. The inbox tracks read status within recent tasks.
 - A local supervisor restarts Radar after an unexpected exit, initially after three seconds. Repeated failures increase the delay up to one minute. Use the tray menu's **Quit** to stop both. Startup greets you by your Windows username or `greeting_name` in config, with the name hidden in privacy mode.
 - Use `python -m agent_radar --permissions install` or `--permissions remove` for Codex and Claude Code permission hooks. Review new hooks in the host app. Requests expand the island. If Radar is closed or muted, the host handles the request. Closing the prompt, privacy mode or an 85-second timeout leaves the decision to the host. Hermes reviews use the running local gateway and revalidate the exact pending request.
+- **Calendar integration (Google, Outlook, iOS/iCloud)**: Shows a unified timeline in the panel and Dynamic Island reminders (configurable, default 15m and 0m) with automatic badges/filtering for AI/quota reset events. Connect read-only ICS/WebCal URLs or local `.ics` files from the panel's **`+`** manage drawer; sources are polled in the background with a local cache.
 
 ### Install
 ```bat
 py -3.12 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python -m agent_radar            :: tray app
-.venv\Scripts\python -m agent_radar --snapshot :: JSON output, no UI
+.venv\Scripts\python -m agent_radar --snapshot                :: JSON output, no UI
+.venv\Scripts\python -m agent_radar --snapshot --with-calendar :: JSON output with calendar data
 .venv\Scripts\python -m agent_radar --demo     :: fake anonymised data (for screenshots)
 .venv\Scripts\python -m pytest -q              :: tests
 ```

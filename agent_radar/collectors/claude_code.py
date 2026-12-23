@@ -180,7 +180,12 @@ def collect(projects_dir=None, now=None, max_age=24 * 3600, max_files=30):
         except OSError:
             continue
         age = now - mtime
-        state, detail = classify(m["turn"], age) if m["turn"] else (UNKNOWN, "durum okunamadı")
+        if m["turn"]:
+            state, detail = classify(m["turn"], age)
+        elif age > STALE_SECONDS:
+            state, detail = IDLE, ""
+        else:
+            state, detail = UNKNOWN, "durum okunamadı"
         proj = Path(m["cwd"]).name if m["cwd"] else f.parent.name
         out.append(make_task(
             id=f"claude-code:{f.stem}", app=f"Claude Code · {proj}",
