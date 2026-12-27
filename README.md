@@ -82,6 +82,7 @@ A local Windows 10/11 tray app for Hermes, Claude Code, Codex, Antigravity and C
 - A local supervisor restarts Radar after an unexpected exit, initially after three seconds. Repeated failures increase the delay up to one minute. Use the tray menu's **Quit** to stop both. Startup greets you by your Windows username or `greeting_name` in config, with the name hidden in privacy mode.
 - Use `python -m agent_radar --permissions install` or `--permissions remove` for Codex and Claude Code permission hooks. Review new hooks in the host app. Requests expand the island. If Radar is closed or muted, the host handles the request. Closing the prompt, privacy mode or an 85-second timeout leaves the decision to the host. Hermes reviews use the running local gateway and revalidate the exact pending request.
 - **Calendar integration (Google, Outlook, iOS/iCloud)**: Shows a unified timeline in the panel and Dynamic Island reminders (configurable, default 15m and 0m) with automatic badges/filtering for AI/quota reset events. Connect read-only ICS/WebCal URLs or local `.ics` files from the panel's **`+`** manage drawer; sources are polled in the background with a local cache.
+- **Calendar writing for agents (iCloud)**: `radar_calendar.py` lets a local agent add, change or cancel its own events in an iCloud calendar already added to the panel. Every command previews first and writes only with the code from that preview. `radar_calendar.py login` opens a private window for an Apple app-specific password, stored in Windows Credential Manager.
 
 ### Install
 ```bat
